@@ -34,7 +34,7 @@ header span{margin-left:auto;font-size:13px;opacity:.9;text-align:right}
 .set .btn{width:100%;margin-top:8px}
 main{flex:1;overflow-y:auto;padding:16px 16px 24px;-webkit-overflow-scrolling:touch}
 .wrap{max-width:560px;margin:0 auto}
-nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);
+nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--bg);
  padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;border:0;color:var(--mute);font:inherit;font-size:12px;padding:8px 0 6px;min-height:56px;cursor:pointer}
 nav button b{display:block;font-family:var(--hz);font-size:24px;line-height:1.1;font-weight:500}
@@ -110,6 +110,30 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 .score{font-size:64px;font-weight:700;line-height:1;color:var(--redt)}
 .miss{display:flex;gap:12px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 2px;text-align:left}
 .miss .hz{font-size:22px}
+.srch{width:100%;font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:12px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.cg{border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:72px;padding:6px 2px 4px;cursor:pointer;text-align:center;line-height:1.15}
+.cg b{display:block;font-family:var(--hz);font-size:32px;font-weight:400}.cg small{font-size:11px;color:var(--mute)}
+.cg.s{background:var(--grnbg);border-color:transparent}
+.parts{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:16px 0 10px}
+.part{border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:8px 12px;min-width:84px;cursor:pointer;text-align:center}
+.part b{display:block;font-family:var(--hz);font-size:40px;font-weight:400;line-height:1.15}.part small{font-size:12px;color:var(--mute)}
+.part.m{border-color:var(--grn)}.part.p{border-color:var(--redt)}
+.part .role{display:block;font-size:11px;font-weight:700;margin-top:2px}.part.m .role{color:var(--grn)}.part.p .role{color:var(--redt)}
+.plus{font-size:24px;color:var(--mute)}
+.story{background:var(--bg);border-radius:12px;padding:12px 14px;text-align:left;font-size:15px}
+.story .hz{font-size:1.25em}
+.wrow{display:flex;gap:12px;align-items:baseline;padding:10px 2px;border-bottom:1px solid var(--line);text-align:left;cursor:pointer}
+.wrow .hz{font-size:24px;flex:none}
+.listen{display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 18px}
+.play{width:96px;height:96px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:38px;cursor:pointer}
+.chat{display:flex;flex-direction:column;gap:10px;margin:6px 0 14px}
+.bub{max-width:85%;border-radius:18px;padding:10px 14px;text-align:left}
+.bub .hz{display:block;font-size:24px;line-height:1.3}.bub small{display:block;font-size:13px;opacity:.8}
+.bub.v{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px;cursor:pointer}
+.bub.y{align-self:flex-end;background:var(--red);color:#fff;border-bottom-right-radius:6px}
+.bub.y.bad{background:var(--redbg);color:var(--redt)}
+.task{font-weight:600;margin:4px 0 8px}
 :focus-visible{outline:3px solid var(--redt);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.card,.opt,.btn{transition:background .15s,border-color .15s}}
 </style>
@@ -120,6 +144,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 <nav role="tablist">
  <button role="tab" data-t="cards"><b>卡</b>Cards</button>
  <button role="tab" data-t="drill"><b>练</b>Drill</button>
+ <button role="tab" data-t="chars"><b>字</b>Characters</button>
  <button role="tab" data-t="sounds"><b>音</b>Sounds</button>
  <button role="tab" data-t="theory"><b>理</b>Theory</button>
 </nav>
@@ -228,9 +253,9 @@ $("#sync").onclick = () => setOpen ? (setOpen = false, show(tab)) : Settings();
 
 // ---------- tabs ----------
 let tab = location.hash.slice(1) || store.get("tab", "cards");
-const tabs = { cards: Cards, drill: Drill, sounds: Sounds, theory: Theory };
+const tabs = { cards: Cards, drill: Drill, chars: Chars, sounds: Sounds, theory: Theory };
 const show = t => { setOpen = false; tab = t; store.set("tab", t); document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t)); $("main").scrollTop = 0; stat(); tabs[t](); };
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.t));
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.t === tab) { charSel = null; sheet = null; } show(b.dataset.t); });
 
 // ================= CARDS =================
 const DECKS = {
@@ -319,12 +344,18 @@ const MODES = [
   { k: "mean", hz: "义", n: "What does it mean?", d: "See the character, pick the meaning" },
   { k: "char", hz: "字", n: "Find the character", d: "See English, pick the 汉字 — the recall you find hard" },
   { k: "tone", hz: "声", n: "Tones",              d: "Pick the pinyin with the right tone marks" },
+  { k: "ear",  hz: "听", n: "Prices & times by ear", d: "Hear a price, time, date or number — pick what you heard" },
+  { k: "talk", hz: "聊", n: "Vendor role-play",   d: `${D.scenes.length} short scenes: fruit stall, café, asking the way, restaurant…` },
   { k: "sent", hz: "句", n: "Build the sentence", d: `Put words in order — ${SENT.length} sentences from your grammar sheets` } ];
 let drill = null;
 function makeRound(k) {
+  if (k === "talk") { const last = store.get("scene", -1); let i; do i = Math.random() * D.scenes.length | 0; while (D.scenes.length > 1 && i === last);
+    store.set("scene", i); const sc = D.scenes[i];
+    return { k, sc, step: 0, chat: [], qs: sc.steps.filter(x => x.y), right: 0, miss: [], answered: false }; }
   const qs = [], P = pool();
   for (let i = 0; i < 10; i++) {
-    const m = k === "mix" ? ["mean", "char", "char", "tone", "sent"][Math.random() * 5 | 0] : k;
+    const m = k === "mix" ? ["mean", "char", "char", "tone", "sent", "ear"][Math.random() * 6 | 0] : k;
+    if (m === "ear") { qs.push(earQ()); continue; }
     if (m === "sent" && SENT.length) { qs.push(build(SENT[Math.random() * SENT.length | 0])); continue; }
     const w = P[Math.random() * P.length | 0];
     qs.push(m === "mean" ? mcMeaning(w) : m === "tone" ? mcTone(w) : mcChar(w));
@@ -338,14 +369,16 @@ function Drill() {
     V.innerHTML = `<h2>Quick drill</h2>
       <div class="modes">${MODES.map(m => `<button class="mode" data-m="${m.k}"><b>${m.hz}</b><span><strong>${m.n}</strong><small>${esc(m.d)}</small></span></button>`).join("")}</div>
       <p class="hint" style="margin-top:14px">Words come from the ones we've talked about; the ones you got wrong come up twice as often. Wrong answers go back into your Cards.${last ? ` Last round: ${last.s}/10 (${esc(last.n)}).` : ""}</p>`;
-    V.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { drill = makeRound(b.dataset.m); Drill(); });
+    V.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { drill = makeRound(b.dataset.m); if (drill.k === "talk") prepTalk(); Drill(); });
     return;
   }
+  if (drill.k === "talk") return talkView();
   if (drill.i >= drill.qs.length) return drillDone();
   const q = drill.qs[drill.i];
   const head = `<div class="meta" style="margin:0"><span>${q.kind}</span><span>${drill.i + 1} / ${drill.qs.length} · ${drill.right} right</span></div>
     <div class="bar"><i style="width:${drill.i / drill.qs.length * 100}%"></i></div>`;
   if (q.kind === "Sentence") return sentenceQ(q.s, head);
+  if (q.kind === "Listening") return earView(q, head);
   V.innerHTML = head + `<div class="card">${q.prompt}</div><div class="q" style="margin-top:14px">${q.q}</div>
     <div class="opts">${q.opts.map((o, i) => `<button class="opt${q.hz ? " hzo" : ""}" data-i="${i}">${esc(o.t)}</button>`).join("")}</div><div id="after"></div>`;
   V.querySelectorAll(".opt").forEach(b => b.onclick = () => {
@@ -395,7 +428,145 @@ function drillDone() {
       drill.miss.map(x => `<div class="miss"><span class="hz">${esc(x.w)}</span><span>${esc(x.p)} — ${esc(x.m)}</span></div>`).join("") : "<p>No mistakes. 很好！</p>"}
     <div class="row"><button class="btn" id="menu">Other drill</button><button class="btn go" id="again2">Again</button></div></div>`;
   $("#menu").onclick = () => { drill = null; Drill(); };
-  $("#again2").onclick = () => { drill = makeRound(drill.k); Drill(); };
+  $("#again2").onclick = () => { drill = makeRound(drill.k); if (drill.k === "talk") prepTalk(); Drill(); };
+}
+
+// ---------- by ear: prices, times, dates, numbers ----------
+const DIG = "零一二三四五六七八九", rnd = (a, b) => a + (Math.random() * (b - a + 1) | 0);
+const num = n => n < 10 ? DIG[n] : n < 20 ? "十" + (n % 10 ? DIG[n % 10] : "") : n < 100 ? DIG[n / 10 | 0] + "十" + (n % 10 ? DIG[n % 10] : "")
+  : DIG[n / 100 | 0] + "百" + (n % 100 ? (n % 100 < 10 ? "零" + DIG[n % 10] : (n % 100 < 20 ? "一" : "") + num(n % 100)) : "");
+const cnt = n => n === 2 ? "两" : num(n);                     // 2 before a measure word = 两
+const PYM = { 零: "líng", 一: "yī", 二: "èr", 三: "sān", 四: "sì", 五: "wǔ", 六: "liù", 七: "qī", 八: "bā", 九: "jiǔ", 十: "shí", 百: "bǎi", 两: "liǎng",
+  块: "kuài", 毛: "máo", 点: "diǎn", 半: "bàn", 刻: "kè", 分: "fēn", 月: "yuè", 号: "hào" };
+const pyOf = z => [...z].map(c => PYM[c] || c).join(" ").replace("yī kè", "yí kè").replace("yī bǎi", "yì bǎi");
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const twist = n => [n + 1, n - 1, n + 10, n - 10, n % 10 * 10 + (n / 10 | 0), (n % 10) * 10, n > 10 && n < 20 ? (n % 10) * 10 : n * 10].filter(x => x > 0 && x !== n);
+function earQ() {
+  const kind = ["price", "price", "time", "date", "num"][Math.random() * 5 | 0];
+  let zh, ans, alts = [];
+  if (kind === "price") {
+    const k = Math.random() < .2 ? 0 : rnd(1, Math.random() < .7 ? 20 : 99), m = k && Math.random() < .5 ? 0 : rnd(1, 9);
+    zh = k ? cnt(k) + "块" + (m ? num(m) : "") : cnt(m) + "毛";
+    const f = (a, b) => "¥" + a + "." + b + "0"; ans = f(k, m);
+    alts = [...twist(k).slice(0, 4).map(x => f(x, m)), m ? f(m, k > 9 ? 0 : k) : f(k, 5), f(k, m ? 0 : 5)];
+  } else if (kind === "time") {
+    const h = rnd(1, 12), mi = [0, 30, 15, 45, 10, 20, 40, 50, 5][rnd(0, 8)];
+    zh = cnt(h) + "点" + (mi === 30 ? "半" : mi === 15 ? "一刻" : mi === 45 ? "三刻" : mi ? (mi < 10 ? "零" + num(mi) : num(mi)) + "分" : "");
+    const f = (a, b) => a + ":" + String(b).padStart(2, "0"); ans = f(h, mi);
+    alts = [f(h, mi === 15 ? 45 : 15), f(h, mi === 30 ? 0 : 30), f(h % 12 + 1, mi), f(h === 1 ? 12 : h - 1, mi), f(h, (mi + 10) % 60), f(mi && mi <= 12 ? mi : h, h * 5 % 60)];
+  } else if (kind === "date") {
+    const mo = rnd(1, 12), d = rnd(1, 31);
+    zh = num(mo) + "月" + num(d) + "号";
+    const f = (a, b) => b + " " + MON[a - 1]; ans = f(mo, d);
+    alts = [...twist(d).filter(x => x <= 31).slice(0, 3).map(x => f(mo, x)), f(mo % 12 + 1, d), d <= 12 ? f(d, mo) : f(mo === 1 ? 12 : mo - 1, d)];
+  } else {
+    const n = rnd(11, 99); zh = num(n); ans = String(n); alts = twist(n).filter(x => x < 1000).map(String);
+  }
+  const opts = [ans]; for (const a of shuffle([...new Set(alts)])) if (opts.length < 4 && !opts.includes(a)) opts.push(a);
+  return { kind: "Listening", zh, py: pyOf(zh), opts: shuffle(opts).map(t => ({ t, ok: t === ans })), what: kind };
+}
+function earView(q, head) {
+  V.innerHTML = head + `<div class="card listen"><div class="q">${{ price: "How much?", time: "What time?", date: "What date?", num: "Which number?" }[q.what]}</div>
+    <button class="play" id="play" aria-label="Play again">🔊</button><button class="back" id="peek">Can't listen now? Show the text</button><div id="txt"></div></div>
+    <div class="opts">${q.opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o.t)}</button>`).join("")}</div><div id="after"></div>`;
+  say(q.zh);
+  $("#play").onclick = () => say(q.zh);
+  $("#peek").onclick = () => { $("#txt").innerHTML = `<span class="big l3">${esc(q.zh)}</span>`; $("#peek").remove(); };
+  V.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    if (drill.answered) return; drill.answered = true;
+    const o = q.opts[+b.dataset.i];
+    V.querySelectorAll(".opt").forEach(x => { if (q.opts[+x.dataset.i].ok) x.classList.add("ok"); });
+    if (o.ok) drill.right++; else { b.classList.add("bad"); drill.miss.push({ w: q.zh, p: q.py, m: q.opts.find(x => x.ok).t, sent: 1 }); }
+    log({ k: "ear", zh: q.zh, ok: +o.ok, a: o.t });
+    $("#after").innerHTML = `<div class="fb ${o.ok ? "ok" : "bad"}"><span class="hz">${esc(q.zh)} ${sayBtn(q.zh, "s2")}</span>${esc(q.py)}</div>
+      <button class="btn go" id="nx" style="margin-top:12px">Next</button>`;
+    $("#nx").onclick = nextQ;
+  });
+}
+
+// ---------- vendor role-play ----------
+function talkView() {
+  const sc = drill.sc;
+  while (drill.step < sc.steps.length && sc.steps[drill.step].v) {        // the other person speaks until it's your turn
+    const st = sc.steps[drill.step++]; drill.chat.push({ v: 1, zh: st.v, py: st.py, en: st.en }); drill.newV = st.v;
+  }
+  const done = drill.step >= sc.steps.length, st = sc.steps[drill.step];
+  const turnNo = sc.steps.slice(0, drill.step).filter(x => x.y).length;
+  V.innerHTML = `<div class="meta" style="margin:0"><span>${esc(sc.t)}</span><span>${Math.min(turnNo + (done ? 0 : 1), drill.qs.length)} / ${drill.qs.length} · ${drill.right} right</span></div>
+    <div class="bar"><i style="width:${turnNo / drill.qs.length * 100}%"></i></div>
+    <p class="hint" style="margin:0 0 8px">${esc(sc.set)} · tap a bubble for English</p>
+    <div class="chat">${drill.chat.map((c, i) => c.v
+      ? `<div class="bub v" data-b="${i}"><span class="hz">${esc(c.zh)}</span><small>${esc(c.py)}</small>${c.open ? `<small>${esc(c.en)}</small>` : ""}</div>`
+      : `<div class="bub y${c.bad ? " bad" : ""}"><span class="hz">${esc(c.zh)}</span>${c.py ? `<small>${esc(c.py)}</small>` : ""}${c.why ? `<small>${esc(c.why)}</small>` : ""}</div>`).join("")}</div>
+    ${done ? `<button class="btn go" id="fin">See result</button>`
+      : `<div class="task">${esc(st.y)}</div><div class="opts" style="margin-top:0">${drill.opts.map((o, i) => `<button class="opt hzo" style="font-size:22px" data-i="${i}">${esc(o.zh)}</button>`).join("")}</div>`}`;
+  if (drill.newV) { sayAuto(drill.newV); drill.newV = null; }
+  V.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { const c = drill.chat[+b.dataset.b]; c.open = !c.open; say(c.zh); talkView(); });
+  $("main").scrollTop = 1e6;
+  if (done) { $("#fin").onclick = () => { drill.i = drill.qs.length; drillDone(); }; return; }
+  V.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    const o = drill.opts[+b.dataset.i], good = st.o.find(x => x.ok);
+    log({ k: "roleplay", zh: good.zh, ok: +!!o.ok, a: o.zh, sc: sc.t });
+    if (o.ok) { drill.right++; drill.chat.push({ zh: o.zh, py: o.py }); }
+    else { drill.miss.push({ w: good.zh, p: good.py, m: o.zh + " — " + o.why, sent: 1 });
+           drill.chat.push({ zh: o.zh, why: "✗ " + o.why, bad: 1 }, { zh: good.zh, py: good.py }); }
+    sayAuto(good.zh); drill.step++; drill.opts = null; prepTalk(); talkView();
+  });
+}
+function prepTalk() {
+  let i = drill.step; while (i < drill.sc.steps.length && !drill.sc.steps[i].y) i++;
+  if (i < drill.sc.steps.length) drill.opts = shuffle(drill.sc.steps[i].o); }
+
+// ================= CHARACTERS =================
+const C = D.chars, charWords = {};
+W.forEach(w => new Set(w.w).forEach(c => { const l = charWords[c] = charWords[c] || []; if (!l.some(x => x.w === w.w)) l.push(w); }));
+const myChars = Object.keys(charWords).filter(c => C[c]);
+const partsOf = c => [...(C[c]?.x || "")].filter(p => !/[⿰-⿿]/.test(p) && p !== c);
+// families = the meaning part (semantic component / radical) — skip bare strokes and parts that are only shape
+const familyOf = c => { const e = C[c]; const p = e.se || (e.t === "pictophonetic" || partsOf(c).includes(e.r) ? e.r : ""); return p && p !== c && !"一丨丿丶乙亅二十八".includes(p) ? p : ""; };
+const families = (() => { const f = {}; myChars.forEach(c => { const p = familyOf(c); if (p) (f[p] = f[p] || new Set()).add(c); });
+  return Object.entries(f).filter(([p, s]) => s.size >= 3 && C[p]).sort((a, b) => b[1].size - a[1].size).slice(0, 20); })();
+let charSel = null, charFam = null, charQ = "";
+const isSeenChar = c => (charWords[c] || []).some(w => w.s);
+function Chars() {
+  if (charSel) return charView(charSel);
+  const q = charQ.trim().toLowerCase();
+  let list = charFam ? [...families.find(f => f[0] === charFam)[1]] : myChars;
+  if (q) list = myChars.filter(c => c === q || (C[c].p || "").normalize("NFD").replace(/[̀-ͯ]/g, "").startsWith(q.normalize("NFD").replace(/[̀-ͯ]/g, ""))
+                     || (C[c].d || "").toLowerCase().includes(q) || q.includes(c));
+  list = [...list].sort((a, b) => isSeenChar(b) - isSeenChar(a));
+  V.innerHTML = `<h2>How characters are built</h2>
+    <input class="srch" id="cq" type="search" placeholder="Search: 好, hao, good…" value="${esc(charQ)}" autocomplete="off">
+    <div class="chips"><button class="chip" data-f="" aria-pressed="${!charFam}">All<i>${myChars.length}</i></button>${families.map(([p, s]) =>
+      `<button class="chip" data-f="${esc(p)}" aria-pressed="${charFam === p}"><span class="hz" style="font-size:18px">${esc(p)}</span> ${esc((C[p].d || "").split(/[,;]/)[0])}<i>${s.size}</i></button>`).join("")}</div>
+    ${charFam ? `<p class="hint" style="margin-top:0">Characters with <span class="hz">${esc(charFam)}</span> (${esc(C[charFam].d)}) — it usually hints at the meaning.</p>` : ""}
+    <div class="cgrid">${list.map(c => `<button class="cg${isSeenChar(c) ? " s" : ""}" data-c="${esc(c)}"><b>${esc(c)}</b><small>${esc(C[c].p || "")}</small></button>`).join("") || '<p class="empty">No match.</p>'}</div>
+    <p class="hint" style="margin-top:16px">Green = in a word we've talked about. Character data: Make Me a Hanzi (LGPL).</p>`;
+  const cq = $("#cq"); cq.oninput = () => { charQ = cq.value; const pos = cq.selectionStart; Chars(); const n = $("#cq"); n.focus(); n.setSelectionRange(pos, pos); };
+  V.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { charFam = b.dataset.f || null; charQ = ""; Chars(); });
+  V.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { charSel = b.dataset.c; Chars(); $("main").scrollTop = 0; });
+}
+function charView(c) {
+  const e = C[c] || { d: "", p: "" }, parts = partsOf(c);
+  const role = p => p === e.se ? "m" : p === e.ph ? "p" : "";
+  const tile = p => { const pe = C[p] || {}; const r = role(p);
+    return `<button class="part ${r}" data-c="${esc(p)}"><b>${esc(p)}</b><small>${esc(pe.p || "")} · ${esc((pe.d || "").split(/[,;]/)[0])}</small>${r ? `<span class="role">${r === "m" ? "meaning" : "sound"}</span>` : ""}</button>`; };
+  let story = "";
+  if (e.t === "pictophonetic" && e.se && e.ph)
+    story = `<b>Meaning + sound.</b> <span class="hz">${esc(e.se)}</span> gives the meaning (${esc(e.h || (C[e.se]?.d || ""))}); <span class="hz">${esc(e.ph)}</span> ${esc(C[e.ph]?.p || "")} gives the sound → <span class="hz">${esc(c)}</span> ${esc(e.p)}. About 80% of characters work like this.`;
+  else if (e.t === "ideographic") story = `<b>Picture story.</b> ${hzWrap(esc(e.h || ""))}`;
+  else if (e.t === "pictographic") story = `<b>A drawing.</b> ${hzWrap(esc(e.h || ""))}`;
+  else if (parts.length) story = `Built from the parts above. ${e.h ? hzWrap(esc(e.h)) : ""}`;
+  const ws = (charWords[c] || []).slice(0, 12);
+  const fam = families.filter(([p]) => p === familyOf(c)).flatMap(([p, s]) => [...s].filter(x => x !== c).map(x => [p, x])).slice(0, 16);
+  V.innerHTML = `<button class="back" id="bk">‹ ${charFam ? "Back to " + esc(charFam) : "All characters"}</button>
+    <div class="card">${sayBtn(c)}<div class="big">${esc(c)}</div><div class="py">${esc(e.p)}</div><div class="mean">${esc(e.d)}</div>
+      ${parts.length ? `<div class="parts">${parts.map(tile).join('<span class="plus">+</span>')}</div>` : ""}
+      ${story ? `<div class="story">${story}</div>` : ""}</div>
+    ${ws.length ? `<h3 class="sub">In your words</h3>${ws.map(w => `<div class="wrow" data-say="${esc(w.w)}"><span class="hz">${esc(w.w)}</span><span>${esc(w.p)} — ${esc(w.m)}</span></div>`).join("")}` : ""}
+    ${fam.length ? `<h3 class="sub">Same family</h3><div class="cgrid">${fam.map(([p, x]) => `<button class="cg${isSeenChar(x) ? " s" : ""}" data-c="${esc(x)}"><b>${esc(x)}</b><small>${esc(C[x].p || "")}</small></button>`).join("")}</div>` : ""}`;
+  $("#bk").onclick = () => { charSel = null; Chars(); };
+  V.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { if (C[b.dataset.c]) { charSel = b.dataset.c; Chars(); $("main").scrollTop = 0; } });
 }
 
 // ================= SOUNDS =================
