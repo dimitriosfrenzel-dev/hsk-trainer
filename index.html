@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>学 Trainer</title>
+<meta name="theme-color" content="#c8102e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="学 Trainer">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--card:light-dark(#f6f6f7,#1c1d21);--line:light-dark(#e4e4e8,#2c2d33);
+--ink:light-dark(#18181b,#f1f1f3);--mute:light-dark(#6b6b73,#9a9aa3);--red:#c8102e;--redt:light-dark(#c8102e,#ff5a6e);
+--grn:light-dark(#1f8a4c,#4cc283);--grnbg:light-dark(#dcf1d4,#173a26);--redbg:light-dark(#fde3e6,#3d161c);
+--hz:"PingFang SC","Heiti SC","Noto Sans SC",sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Helvetica Neue",sans-serif;overflow-x:clip;
+ display:flex;flex-direction:column}
+.hz,.big,.opt.hzo,.tile{font-family:var(--hz)}
+header{background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 18px 12px;display:flex;align-items:baseline;gap:10px}
+header h1{margin:0;font-size:22px;line-height:1.1;font-weight:700}
+header h1 b{font-family:var(--hz);font-size:26px;margin-right:4px}
+header span{margin-left:auto;font-size:13px;opacity:.9;text-align:right}
+main{flex:1;overflow-y:auto;padding:16px 16px 24px;-webkit-overflow-scrolling:touch}
+.wrap{max-width:560px;margin:0 auto}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);
+ padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;color:var(--mute);font:inherit;font-size:12px;padding:8px 0 6px;min-height:56px;cursor:pointer}
+nav button b{display:block;font-family:var(--hz);font-size:24px;line-height:1.1;font-weight:500}
+nav button[aria-selected=true]{color:var(--redt)}
+button{font:inherit;color:inherit}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin:0 -16px 12px;padding-inline:16px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;min-height:40px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip i{font-style:normal;opacity:.6;margin-left:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 18px;text-align:center;position:relative}
+.flash{min-height:330px;display:flex;flex-direction:column;justify-content:center;gap:6px;cursor:pointer}
+.big{font-size:clamp(64px,22vw,104px);line-height:1.1}
+.big.l3{font-size:clamp(52px,17vw,80px)}.big.l4{font-size:clamp(40px,13vw,64px)}
+.py{color:var(--redt);font-size:22px}
+.mean{font-size:19px}
+.note{font-size:14px;color:var(--mute);margin-top:6px;text-align:left;background:var(--bg);border-radius:12px;padding:10px 12px}
+.hint{color:var(--mute);font-size:14px}
+.say{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:18px}
+.tag{position:absolute;top:14px;left:14px;font-size:12px;border-radius:999px;padding:2px 9px}
+.tag.seen{background:var(--grnbg);color:var(--grn)}.tag.bad{background:var(--redbg);color:var(--redt)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.btn{border:0;border-radius:14px;min-height:54px;font-size:17px;font-weight:600;cursor:pointer;background:var(--card);border:1px solid var(--line)}
+.btn.no{background:var(--redbg);color:var(--redt);border-color:transparent}
+.btn.yes{background:var(--grnbg);color:var(--grn);border-color:transparent}
+.btn.go{background:var(--red);color:#fff;border-color:transparent;width:100%}
+.btn:disabled{opacity:.4}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin:10px 2px 0}
+.bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0 14px}.bar i{display:block;height:100%;background:var(--red)}
+.opts{display:grid;gap:10px;margin-top:14px}
+.opt{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 16px;min-height:54px;font-size:17px;cursor:pointer}
+.opt.hzo{font-size:28px;text-align:center}
+.opt.ok{background:var(--grnbg);border-color:var(--grn);color:var(--grn)}
+.opt.bad{background:var(--redbg);border-color:var(--redt);color:var(--redt)}
+.q{font-size:14px;color:var(--mute);margin-bottom:4px}
+.en{font-size:21px;font-weight:600;line-height:1.3}
+.line{min-height:64px;border-bottom:2px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;padding:10px 0;margin:10px 0 14px;justify-content:center}
+.tiles{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.tile{border:1px solid var(--line);background:var(--bg);border-radius:12px;min-width:48px;min-height:48px;padding:4px 12px;font-size:26px;cursor:pointer}
+.tile.used{visibility:hidden}
+.fb{margin-top:12px;border-radius:14px;padding:12px 14px;text-align:left}
+.fb.ok{background:var(--grnbg);color:var(--grn)}.fb.bad{background:var(--redbg);color:var(--redt)}
+.fb .hz{font-size:24px;display:block;color:var(--ink)}
+.modes{display:grid;gap:10px}
+.mode{display:flex;align-items:center;gap:14px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:14px;min-height:72px;cursor:pointer}
+.mode b{font-family:var(--hz);font-size:30px;font-weight:500;width:48px;text-align:center;color:var(--redt);flex:none}
+.mode strong{display:block;font-size:17px}.mode small{color:var(--mute);font-size:14px}
+h2{font-size:24px;line-height:1.15;margin:4px 0 12px}
+h3.sub{font-size:15px;color:var(--mute);font-weight:600;margin:22px 0 8px}
+.snd{display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center;text-align:left;padding:14px 16px;margin-bottom:10px}
+.snd .big{font-size:44px;grid-row:span 3}
+.snd .heard{font-size:14px;color:var(--mute)}
+.snd .heard .hz{font-size:20px;color:var(--redt)}
+.snd .fix{grid-column:2/4;font-size:14px}
+.snd .say{position:static}
+.say.s2{position:static;width:36px;height:36px;font-size:14px;vertical-align:middle;margin-left:4px}
+.list{display:grid;gap:8px}
+.item{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:14px 16px;min-height:54px;font-size:16px;cursor:pointer}
+.item .hz{font-size:19px}
+.sheet{font-size:15px;line-height:1.5}
+.sheet h3{font-size:13px;color:var(--redt);margin:22px 0 6px;font-weight:700}
+.sheet .hz{font-size:1.3em}
+.sheet td .hz{cursor:pointer}
+.sheet p,.sheet ul{margin:6px 0}.sheet ul{padding-left:20px}
+.sheet code{background:var(--card);border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-family:inherit;font-size:14px}
+.tw{overflow-x:auto;margin:6px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}
+.back{background:none;border:0;color:var(--redt);font-size:16px;padding:8px 0;min-height:44px;cursor:pointer}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+.toggle{display:flex;align-items:center;justify-content:space-between;margin:-2px 2px 12px;font-size:14px;color:var(--mute)}
+.toggle button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;min-height:40px;font-size:14px;cursor:pointer}
+.score{font-size:64px;font-weight:700;line-height:1;color:var(--redt)}
+.miss{display:flex;gap:12px;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 2px;text-align:left}
+.miss .hz{font-size:22px}
+:focus-visible{outline:3px solid var(--redt);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.card,.opt,.btn{transition:background .15s,border-color .15s}}
+</style>
+</head>
+<body>
+<header><h1><b>学</b>Trainer</h1><span id="stat"></span></header>
+<main><div class="wrap" id="view"></div></main>
+<nav role="tablist">
+ <button role="tab" data-t="cards"><b>卡</b>Cards</button>
+ <button role="tab" data-t="drill"><b>练</b>Drill</button>
+ <button role="tab" data-t="sounds"><b>音</b>Sounds</button>
+ <button role="tab" data-t="theory"><b>理</b>Theory</button>
+</nav>
+<script src="data.js"></script>
+<script>
+{
+const D = window.DATA, $ = s => document.querySelector(s), V = $("#view");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hzWrap = h => h.replace(/([㐀-鿿][㐀-鿿（），。？！、]*)/g, '<span class="hz">$1</span>');
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (a, n) => shuffle(a).slice(0, n);
+const lenCls = w => w.length >= 4 ? " l4" : w.length === 3 ? " l3" : "";
+const DAY = 864e5, GAPS = [0, 1, 2, 4, 8, 16, 32];
+
+// ---------- storage (works without it) ----------
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("xt." + k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem("xt." + k, JSON.stringify(v)); } catch {} } };
+let srs = store.get("srs", {});        // word → {b: box 0-6, d: due ms}
+const saveSrs = () => store.set("srs", srs);
+const due = w => srs[w] && srs[w].d <= Date.now();
+const grade = (w, ok) => { const s = srs[w] || { b: 0 }; s.b = ok ? Math.min(s.b + 1, 6) : 0; s.d = Date.now() + (ok ? GAPS[s.b] * DAY : 0); srs[w] = s; saveSrs(); };
+
+// ---------- speech (offline on iPhone: on-device voice) ----------
+let voice = null;
+const loadVoice = () => { const vs = speechSynthesis.getVoices(); voice = vs.find(v => /zh[-_]CN/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; };
+if ("speechSynthesis" in window) { loadVoice(); speechSynthesis.onvoiceschanged = loadVoice; }
+const say = t => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "zh-CN"; if (voice) u.voice = voice; u.rate = .8; speechSynthesis.speak(u); } catch {} };
+const sayBtn = (t, cls = "") => `<button class="say ${cls}" data-say="${esc(t)}" aria-label="Play sound">🔊</button>`;
+document.addEventListener("click", e => { const b = e.target.closest("[data-say]"); if (b) { e.stopPropagation(); say(b.dataset.say); } }, true);
+
+// ---------- words ----------
+const W = D.words, seen = W.filter(w => w.s), bad = W.filter(w => w.x);
+const byW = Object.fromEntries(W.map(w => [w.w, w]));
+const stat = () => { const d = W.filter(w => due(w.w)).length;
+  $("#stat").textContent = `${seen.filter(w => !w.e).length}/${W.filter(w => !w.e).length} talked about` + (d ? ` · ${d} due` : ""); };
+
+// ---------- tabs ----------
+let tab = location.hash.slice(1) || store.get("tab", "cards");
+const tabs = { cards: Cards, drill: Drill, sounds: Sounds, theory: Theory };
+const show = t => { tab = t; store.set("tab", t); document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t)); $("main").scrollTop = 0; stat(); tabs[t](); };
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.t));
+
+// ================= CARDS =================
+const DECKS = {
+  due:   { n: "Due",          f: () => { const d = W.filter(w => due(w.w)); return d.length ? d : seen.filter(w => !srs[w.w]); } },
+  seen:  { n: "Talked about", f: () => seen },
+  bad:   { n: "Got wrong",    f: () => bad },
+  new:   { n: "New words",    f: () => W.filter(w => !w.s) },
+  all:   { n: "All HSK 1",    f: () => W.filter(w => !w.e) } };
+let deck = store.get("deck", "due"), rev = store.get("rev", false), queue = [], qi = 0, open = false, done = 0;
+function buildQueue() {
+  const ws = DECKS[deck].f();
+  const score = w => srs[w.w] ? (due(w.w) ? 0 : 1 + srs[w.w].b) : .5;   // due first, then unseen, then by box
+  queue = shuffle(ws).sort((a, b) => score(a) - score(b)).slice(0, 20); qi = 0; done = 0; open = false;
+}
+function Cards() {
+  if (!queue.length || qi >= queue.length) buildQueue();
+  const chips = Object.entries(DECKS).map(([k, d]) => `<button class="chip" data-deck="${k}" aria-pressed="${k === deck}">${d.n}<i>${d.f().length}</i></button>`).join("");
+  const w = queue[qi];
+  let card;
+  if (!w) card = `<div class="card empty">Nothing here yet.</div>`;
+  else {
+    const front = rev ? `<div class="mean">${esc(w.m)}</div><div class="hint">Say it, picture the character, then tap</div>`
+                      : `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="hint">Tap to show</div>`;
+    const back = `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="py">${esc(w.p)}</div><div class="mean">${esc(w.m)}</div>`
+      + (w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : "");
+    const tag = w.x ? `<span class="tag bad">got wrong before</span>` : w.s ? `<span class="tag seen">talked about</span>` : "";
+    card = `<div class="card flash" id="flip">${tag}${open ? sayBtn(w.w) : ""}${open ? back : front}</div>
+      <div class="row"><button class="btn no" id="again" ${open ? "" : "disabled"}>Again</button><button class="btn yes" id="knew" ${open ? "" : "disabled"}>Knew it</button></div>`;
+  }
+  V.innerHTML = `<div class="chips">${chips}</div>
+    <div class="toggle"><span>${rev ? "English → 汉字" : "汉字 → meaning"}</span><button id="rev">Flip direction</button></div>
+    <div class="bar"><i style="width:${queue.length ? qi / queue.length * 100 : 0}%"></i></div>${card}
+    <div class="meta"><span>${Math.min(qi + 1, queue.length)} / ${queue.length}</span><span>${done} known this round</span></div>`;
+  V.querySelectorAll("[data-deck]").forEach(b => b.onclick = () => { deck = b.dataset.deck; store.set("deck", deck); buildQueue(); Cards(); });
+  $("#rev").onclick = () => { rev = !rev; store.set("rev", rev); open = false; Cards(); };
+  if (!w) return;
+  $("#flip").onclick = () => { if (!open) { open = true; say(w.w); Cards(); } };
+  const next = ok => { grade(w.w, ok); if (ok) done++; else if (queue.length - qi > 3) queue.splice(qi + 4, 0, w); else queue.push(w);
+    qi++; open = false; stat(); if (qi >= queue.length) roundDone(); else Cards(); };
+  $("#again").onclick = () => next(false); $("#knew").onclick = () => next(true);
+}
+function roundDone() {
+  V.innerHTML = `<div class="card"><div class="score">${done}</div><p>words known this round</p>
+    <button class="btn go" id="more">Next 20 cards</button></div>`;
+  $("#more").onclick = () => { buildQueue(); Cards(); };
+}
+
+// ================= DRILL =================
+const TM = { a: "āáǎà", e: "ēéěè", i: "īíǐì", o: "ōóǒò", u: "ūúǔù", "ü": "ǖǘǚǜ" };
+const MARK = {}; for (const [v, s] of Object.entries(TM)) [...s].forEach((c, i) => MARK[c] = [v, i + 1]);
+function retone(syl, t) {
+  let base = [...syl].map(c => MARK[c] ? MARK[c][0] : c).join("");
+  if (!t) return base;
+  const lo = base.toLowerCase();
+  let i = lo.search(/[ae]/); if (i < 0) i = lo.indexOf("ou");
+  if (i < 0) for (let k = lo.length - 1; k >= 0; k--) if ("iouü".includes(lo[k])) { i = k; break; }
+  if (i < 0) return base;
+  const v = lo[i], m = TM[v][t - 1], up = base[i] !== lo[i];
+  return base.slice(0, i) + (up ? m.toUpperCase() : m) + base.slice(i + 1);
+}
+const toneOf = syl => { for (const c of syl) if (MARK[c]) return MARK[c][1]; return 0; };
+function toneOptions(p) {
+  const syl = p.split(" "), set = new Set([p]);
+  for (let tries = 0; set.size < 4 && tries < 60; tries++) {
+    const s = [...syl], k = Math.random() * s.length | 0, cur = toneOf(s[k]);
+    let t; do t = 1 + (Math.random() * 4 | 0); while (t === cur);
+    s[k] = retone(s[k], t);
+    if (s.length > 1 && Math.random() < .35) { const j = (k + 1) % s.length, cj = toneOf(s[j]); let u; do u = 1 + (Math.random() * 4 | 0); while (u === cj); s[j] = retone(s[j], u); }
+    set.add(s.join(" "));
+  }
+  return shuffle([...set]);
+}
+const pool = () => { const p = [...seen, ...bad, ...bad]; return p.length >= 8 ? p : W; };
+function mcMeaning(w) { const others = pick(W.filter(o => o.m !== w.m && o.w !== w.w), 3);
+  return { kind: "Meaning", prompt: `<div class="big${lenCls(w.w)}">${esc(w.w)}</div>`, q: "What does it mean?", opts: shuffle([w, ...others]).map(o => ({ t: o.m, ok: o === w })), w }; }
+function mcChar(w) { const same = W.filter(o => o.w !== w.w && o.m !== w.m && o.w.length === w.w.length);
+  const others = pick(same.length >= 3 ? same : W.filter(o => o.w !== w.w), 3);
+  return { kind: "Character", prompt: `<div class="en">${esc(w.m)}</div>`, q: "Which characters?", hz: true, opts: shuffle([w, ...others]).map(o => ({ t: o.w, ok: o === w })), w }; }
+function mcTone(w) { return { kind: "Tones", prompt: `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="hint">${esc(w.m)}</div>`, q: "Which pinyin is right?",
+  opts: toneOptions(w.p).map(t => ({ t, ok: t === w.p })), w }; }
+const SENT = D.sentences.filter(s => s.tok.length >= 3);
+function build(s) { return { kind: "Sentence", s }; }
+const MODES = [
+  { k: "mix",  hz: "混", n: "Quick mix",          d: "10 questions, a bit of everything" },
+  { k: "mean", hz: "义", n: "What does it mean?", d: "See the character, pick the meaning" },
+  { k: "char", hz: "字", n: "Find the character", d: "See English, pick the 汉字 — the recall you find hard" },
+  { k: "tone", hz: "声", n: "Tones",              d: "Pick the pinyin with the right tone marks" },
+  { k: "sent", hz: "句", n: "Build the sentence", d: `Put words in order — ${SENT.length} sentences from your grammar sheets` } ];
+let drill = null;
+function makeRound(k) {
+  const qs = [], P = pool();
+  for (let i = 0; i < 10; i++) {
+    const m = k === "mix" ? ["mean", "char", "char", "tone", "sent"][Math.random() * 5 | 0] : k;
+    if (m === "sent" && SENT.length) { qs.push(build(SENT[Math.random() * SENT.length | 0])); continue; }
+    const w = P[Math.random() * P.length | 0];
+    qs.push(m === "mean" ? mcMeaning(w) : m === "tone" ? mcTone(w) : mcChar(w));
+  }
+  if (k === "sent") { const ss = pick(SENT, 10); qs.splice(0, 10, ...ss.map(build)); }
+  return { k, qs, i: 0, right: 0, miss: [], answered: false };
+}
+function Drill() {
+  if (!drill) {
+    const last = store.get("last", null);
+    V.innerHTML = `<h2>Quick drill</h2>
+      <div class="modes">${MODES.map(m => `<button class="mode" data-m="${m.k}"><b>${m.hz}</b><span><strong>${m.n}</strong><small>${esc(m.d)}</small></span></button>`).join("")}</div>
+      <p class="hint" style="margin-top:14px">Words come from the ones we've talked about; the ones you got wrong come up twice as often. Wrong answers go back into your Cards.${last ? ` Last round: ${last.s}/10 (${esc(last.n)}).` : ""}</p>`;
+    V.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { drill = makeRound(b.dataset.m); Drill(); });
+    return;
+  }
+  if (drill.i >= drill.qs.length) return drillDone();
+  const q = drill.qs[drill.i];
+  const head = `<div class="meta" style="margin:0"><span>${q.kind}</span><span>${drill.i + 1} / ${drill.qs.length} · ${drill.right} right</span></div>
+    <div class="bar"><i style="width:${drill.i / drill.qs.length * 100}%"></i></div>`;
+  if (q.kind === "Sentence") return sentenceQ(q.s, head);
+  V.innerHTML = head + `<div class="card">${q.prompt}</div><div class="q" style="margin-top:14px">${q.q}</div>
+    <div class="opts">${q.opts.map((o, i) => `<button class="opt${q.hz ? " hzo" : ""}" data-i="${i}">${esc(o.t)}</button>`).join("")}</div><div id="after"></div>`;
+  V.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    if (drill.answered) return; drill.answered = true;
+    const o = q.opts[+b.dataset.i];
+    V.querySelectorAll(".opt").forEach(x => { if (q.opts[+x.dataset.i].ok) x.classList.add("ok"); });
+    if (o.ok) drill.right++; else { b.classList.add("bad"); drill.miss.push(q.w); grade(q.w.w, false); }
+    say(q.w.w);
+    $("#after").innerHTML = `<div class="fb ${o.ok ? "ok" : "bad"}"><span class="hz">${esc(q.w.w)} ${sayBtn(q.w.w, "s2")}</span>${esc(q.w.p)} — ${esc(q.w.m)}</div>
+      <button class="btn go" id="nx" style="margin-top:12px">Next</button>`;
+    $("#nx").onclick = nextQ;
+  });
+}
+const nextQ = () => { drill.i++; drill.answered = false; Drill(); $("main").scrollTop = 0; };
+function sentenceQ(s, head) {
+  const tiles = shuffle(s.tok.map((t, i) => ({ t, i }))); const chosen = [];
+  const draw = () => {
+    V.innerHTML = head + `<div class="card"><div class="q">Build this sentence</div><div class="en">${esc(s.en)}</div>
+      <div class="line">${chosen.map((c, k) => `<button class="tile" data-k="${k}">${esc(c.t)}</button>`).join("") || '<span class="hint">tap the words below</span>'}</div>
+      <div class="tiles">${tiles.map((c, k) => `<button class="tile${chosen.includes(c) ? " used" : ""}" data-p="${k}">${esc(c.t)}</button>`).join("")}</div></div>
+      <div id="after"><button class="btn go" id="chk" style="margin-top:12px" ${chosen.length === tiles.length ? "" : "disabled"}>Check</button></div>`;
+    V.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { if (drill.answered) return; const c = tiles[+b.dataset.p]; if (!chosen.includes(c)) { chosen.push(c); draw(); } });
+    V.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { if (drill.answered) return; chosen.splice(+b.dataset.k, 1); draw(); });
+    const chk = $("#chk"); if (chk) chk.onclick = check;
+  };
+  const check = () => {
+    drill.answered = true;
+    const mine = chosen.map(c => c.t).join(""), strip = x => x.replace(/[。？！，、\s]/g, "");
+    const ok = s.zh.some(a => strip(a) === mine);
+    if (ok) drill.right++; else drill.miss.push({ w: s.zh[0], p: s.py, m: s.en, sent: 1 });
+    say(s.zh[0]);
+    $("#after").innerHTML = `<div class="fb ${ok ? "ok" : "bad"}">${ok ? "Right!" : "Not quite. The sentence is:"}
+      <span class="hz">${esc(s.zh.join(" / "))} ${sayBtn(s.zh[0], "s2")}</span>${esc(s.py)}<br><small>From: ${esc(s.t.replace(/[*`]/g, ""))}</small></div>
+      <div class="row">${ok ? "" : '<button class="btn" id="fine">Mine was fine too</button>'}<button class="btn go" id="nx" ${ok ? 'style="grid-column:1/3"' : ""}>Next</button></div>`;
+    $("#nx").onclick = nextQ;
+    const f = $("#fine"); if (f) f.onclick = () => { drill.right++; drill.miss.pop(); nextQ(); };
+  };
+  draw();
+}
+function drillDone() {
+  const m = MODES.find(x => x.k === drill.k);
+  store.set("last", { s: drill.right, n: m.n });
+  V.innerHTML = `<div class="card"><div class="score">${drill.right}/${drill.qs.length}</div><p>${esc(m.n)}</p>
+    ${drill.miss.length ? `<h3 class="sub" style="text-align:left">To look at again${drill.miss.some(x => !x.sent) ? " — now in your Due cards" : ""}</h3>` +
+      drill.miss.map(x => `<div class="miss"><span class="hz">${esc(x.w)}</span><span>${esc(x.p)} — ${esc(x.m)}</span></div>`).join("") : "<p>No mistakes. 很好！</p>"}
+    <div class="row"><button class="btn" id="menu">Other drill</button><button class="btn go" id="again2">Again</button></div></div>`;
+  $("#menu").onclick = () => { drill = null; Drill(); };
+  $("#again2").onclick = () => { drill = makeRound(drill.k); Drill(); };
+}
+
+// ================= SOUNDS =================
+function Sounds() {
+  const rows = [...D.sounds].sort((a, b) => a.ok - b.ok);
+  V.innerHTML = `<h2>Sounds to watch</h2><p class="hint">Words your voice dictation misheard. Play both, hear the difference, then say yours aloud.</p>` +
+    rows.map(r => `<div class="card snd"><span class="big">${esc(r.w)}</span>
+      <span><span class="py">${esc(r.p)}</span> ${esc(r.en)}</span>${sayBtn(r.w)}
+      <span class="heard">heard as ${r.heard.map(h => { const z = (h.match(/[㐀-鿿]+/) || [""])[0];
+        return `<span class="hz">${esc(z)}</span> ${esc(h.replace(z, "").trim())}${z ? sayBtn(z, "s2") : ""}`; }).join(" · ")}</span><span></span>
+      <span class="fix">${esc(r.fix)}</span></div>`).join("") +
+    `<div class="sheet">${hzWrap(D.soundsHtml).replace(/<table>/g, '<div class="tw"><table>').replace(/<\/table>/g, "</table></div>")}</div>`;
+}
+
+// ================= THEORY =================
+let sheet = null;
+function Theory() {
+  if (sheet !== null) {
+    const s = D.sheets[sheet];
+    V.innerHTML = `<button class="back" id="bk">‹ All topics</button><h2>${hzWrap(esc(s.t.replace(/[*`]/g, "")))}</h2>
+      <div class="sheet">${hzWrap(s.h).replace(/<table>/g, '<div class="tw"><table>').replace(/<\/table>/g, "</table></div>")}</div>
+      <p class="hint">Tap any Chinese in a table to hear it.</p>`;
+    $("#bk").onclick = () => { sheet = null; Theory(); };
+    V.querySelectorAll(".sheet td .hz").forEach(e => e.onclick = () => say(e.textContent));
+    return;
+  }
+  const item = (s, i) => `<button class="item" data-s="${i}">${hzWrap(esc(s.t.replace(/[*`]/g, "")))}</button>`;
+  const list = D.sheets.map((s, i) => [s, i]);
+  V.innerHTML = `<h2>Grammar sheets</h2><div class="list">${list.filter(([s]) => !s.solid).map(([s, i]) => item(s, i)).join("")}</div>` +
+    (list.some(([s]) => s.solid) ? `<h3 class="sub">Already solid</h3><div class="list">${list.filter(([s]) => s.solid).map(([s, i]) => item(s, i)).join("")}</div>` : "") +
+    `<p class="hint" style="margin-top:18px">Updated ${esc(D.built)}</p>`;
+  V.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sheet = +b.dataset.s; Theory(); $("main").scrollTop = 0; });
+}
+
+show(tabs[tab] ? tab : "cards");
+
+// ---------- offline ----------
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had) location.reload(); });
+}
+}
+</script>
+</body>
+</html>
