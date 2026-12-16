@@ -25,6 +25,13 @@ header{background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 
 header h1{margin:0;font-size:22px;line-height:1.1;font-weight:700}
 header h1 b{font-family:var(--hz);font-size:26px;margin-right:4px}
 header span{margin-left:auto;font-size:13px;opacity:.9;text-align:right}
+#sync{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:999px;min-width:44px;height:36px;padding:0 10px;font-size:19px;font-weight:600;cursor:pointer;align-self:center}
+#snd[aria-pressed=true]{background:var(--grnbg);color:var(--grn);border-color:transparent}
+.set p{margin:8px 0}.set ol{padding-left:22px;margin:8px 0}.set li{margin:6px 0}.set a{color:var(--redt)}
+.set input{width:100%;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:6px 0}
+.set textarea{width:100%;height:140px;font-size:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px}
+.ok-t{color:var(--grn)}.err-t{color:var(--redt)}
+.set .btn{width:100%;margin-top:8px}
 main{flex:1;overflow-y:auto;padding:16px 16px 24px;-webkit-overflow-scrolling:touch}
 .wrap{max-width:560px;margin:0 auto}
 nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:var(--bg);
@@ -108,7 +115,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 </style>
 </head>
 <body>
-<header><h1><b>学</b>Trainer</h1><span id="stat"></span></header>
+<header><h1><b>学</b>Trainer</h1><span id="stat"></span><button id="sync" aria-label="Sync and settings">⚙︎</button></header>
 <main><div class="wrap" id="view"></div></main>
 <nav role="tablist">
  <button role="tab" data-t="cards"><b>卡</b>Cards</button>
@@ -135,11 +142,41 @@ const saveSrs = () => store.set("srs", srs);
 const due = w => srs[w] && srs[w].d <= Date.now();
 const grade = (w, ok) => { const s = srs[w] || { b: 0 }; s.b = ok ? Math.min(s.b + 1, 6) : 0; s.d = Date.now() + (ok ? GAPS[s.b] * DAY : 0); srs[w] = s; saveSrs(); };
 
+// ---------- answer log + sync to the private repo (tutor reads it) ----------
+const REPO = "dimitriosfrenzel-dev/hsk-trainer-data";
+let dev = store.get("dev", null); if (!dev) { dev = Math.random().toString(36).slice(2, 8); store.set("dev", dev); }
+let pend = store.get("log", []), syncing = false, setOpen = false;
+const log = e => { e.t = Date.now(); pend.push(e); store.set("log", pend); sstat(); };
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+const b64 = str => { const by = new TextEncoder().encode(str); let bin = ""; for (let i = 0; i < by.length; i += 8192) bin += String.fromCharCode(...by.subarray(i, i + 8192)); return btoa(bin); };
+const payload = () => ({ device: dev, sent: Date.now(), app: D.built, events: pend.slice(), srs, last: store.get("last", null) });
+function sstat() { const b = $("#sync"); if (!b) return; b.textContent = !store.get("tok", "") ? "⚙︎" : pend.length ? "↑" + pend.length : "✓"; }
+async function sync(manual) {
+  const tok = store.get("tok", ""), st = store.get("sync", {});
+  if (!tok || syncing || (!manual && !navigator.onLine)) return;
+  if (!manual && !pend.length && st.at) return;               // nothing new (first sync always sends the snapshot)
+  syncing = true; const body = payload(), n = body.events.length;
+  try {
+    const name = `log/${new Date().toISOString().replace(/[:.]/g, "-")}-${dev}.json`;
+    const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${name}`, { method: "PUT",
+      headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json" },
+      body: JSON.stringify({ message: `sync ${n} answers`, content: b64(JSON.stringify(body)) }) });
+    if (!r.ok) throw new Error([401, 403, 404].includes(r.status) ? "GitHub didn't accept the key (" + r.status + ")" : "GitHub error " + r.status);
+    pend = pend.slice(n); store.set("log", pend); store.set("sync", { at: Date.now(), n });
+  } catch (e) { store.set("sync", { ...st, err: String(e.message || e), errAt: Date.now() }); }
+  syncing = false; sstat(); if (setOpen) Settings();
+}
+addEventListener("online", () => sync());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+setTimeout(() => sync(), 1500);
+
 // ---------- speech (offline on iPhone: on-device voice) ----------
 let voice = null;
 const loadVoice = () => { const vs = speechSynthesis.getVoices(); voice = vs.find(v => /zh[-_]CN/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null; };
 if ("speechSynthesis" in window) { loadVoice(); speechSynthesis.onvoiceschanged = loadVoice; }
 const say = t => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "zh-CN"; if (voice) u.voice = voice; u.rate = .8; speechSynthesis.speak(u); } catch {} };
+let autoSound = store.get("sound", true);
+const sayAuto = t => { if (autoSound) say(t); };
 const sayBtn = (t, cls = "") => `<button class="say ${cls}" data-say="${esc(t)}" aria-label="Play sound">🔊</button>`;
 document.addEventListener("click", e => { const b = e.target.closest("[data-say]"); if (b) { e.stopPropagation(); say(b.dataset.say); } }, true);
 
@@ -149,10 +186,50 @@ const byW = Object.fromEntries(W.map(w => [w.w, w]));
 const stat = () => { const d = W.filter(w => due(w.w)).length;
   $("#stat").textContent = `${seen.filter(w => !w.e).length}/${W.filter(w => !w.e).length} talked about` + (d ? ` · ${d} due` : ""); };
 
+// ---------- settings / sync ----------
+const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=hsk-trainer-sync&description=" +
+  encodeURIComponent("Lets 学 Trainer upload practice results") + "&target_name=dimitriosfrenzel-dev&expires_in=none&contents=write";
+function Settings() {
+  setOpen = true; document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", false));
+  const tok = store.get("tok", ""), st = store.get("sync", {});
+  const status = !tok ? "Not connected yet." :
+    (st.err && (!st.at || st.errAt > st.at) ? `<span class="err-t">Last try failed: ${esc(st.err)}</span><br>` : "") +
+    (st.at ? `<span class="ok-t">✓ Synced ${ago(st.at)}</span>` : "Not synced yet.") +
+    (pend.length ? ` · ${pend.length} answers waiting` : " · nothing waiting");
+  V.innerHTML = `<div class="set"><button class="back" id="close">‹ Back</button><h2>Sync with your tutor</h2>
+    <div class="card" style="text-align:left"><p>${status}</p>
+    ${tok ? `<button class="btn go" id="now">Sync now</button>`
+          : `<ol><li><a href="${TOKEN_URL}" target="_blank" rel="noopener">Open GitHub: new key</a> (name and permission are pre-filled).</li>
+               <li>Under <b>Repository access</b> pick <b>Only select repositories</b> → <b>hsk-trainer-data</b>.</li>
+               <li>Check <b>Permissions → Contents</b> says <b>Read and write</b>, then <b>Generate token</b> and copy it.</li>
+               <li>Paste it here:</li></ol>
+             <input id="tok" type="password" autocomplete="off" placeholder="github_pat_…"><button class="btn go" id="save">Save and sync</button>`}
+    <p class="hint">Answers are saved on this phone and sent whenever the app is open and online. Your tutor reads them at the start of a session.</p></div>
+    <h3 class="sub">Sound</h3>
+    <div class="card" style="text-align:left"><div class="toggle" style="margin:0"><span style="color:var(--ink);font-size:16px">Play sound automatically</span>
+    <button id="snd" aria-pressed="${autoSound}">${autoSound ? "On" : "Off"}</button></div>
+    <p class="hint" style="margin-bottom:0">When off, the app stays silent — tap 🔊 to hear a word.</p></div>
+    <h3 class="sub">No internet or no key? Copy instead</h3>
+    <div class="card" style="text-align:left"><p class="hint" style="margin-top:0">Copies your results as text — paste it into the chat with your tutor.</p>
+    <button class="btn" id="copy">Copy my results</button><div id="copied"></div></div>
+    ${tok ? `<button class="btn" id="forget" style="margin-top:22px">Remove key from this phone</button>` : ""}</div>`;
+  $("#snd").onclick = () => { autoSound = !autoSound; store.set("sound", autoSound); Settings(); };
+  $("#close").onclick = () => { setOpen = false; show(tab); };
+  const sv = $("#save"); if (sv) sv.onclick = () => { const v = $("#tok").value.trim(); if (!v) return; store.set("tok", v); sstat(); Settings(); sync(true); };
+  const nw = $("#now"); if (nw) nw.onclick = () => { nw.textContent = "Syncing…"; sync(true); };
+  const fg = $("#forget"); if (fg) fg.onclick = () => { store.set("tok", ""); sstat(); Settings(); };
+  $("#copy").onclick = async () => {
+    const txt = "学Trainer results\n" + JSON.stringify(payload());
+    try { await navigator.clipboard.writeText(txt); $("#copied").innerHTML = '<p class="ok-t">Copied — paste it into the chat.</p>'; }
+    catch { $("#copied").innerHTML = '<p class="hint">Select all and copy:</p><textarea readonly>' + esc(txt) + "</textarea>"; }
+  };
+}
+$("#sync").onclick = () => setOpen ? (setOpen = false, show(tab)) : Settings();
+
 // ---------- tabs ----------
 let tab = location.hash.slice(1) || store.get("tab", "cards");
 const tabs = { cards: Cards, drill: Drill, sounds: Sounds, theory: Theory };
-const show = t => { tab = t; store.set("tab", t); document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t)); $("main").scrollTop = 0; stat(); tabs[t](); };
+const show = t => { setOpen = false; tab = t; store.set("tab", t); document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t)); $("main").scrollTop = 0; stat(); tabs[t](); };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.t));
 
 // ================= CARDS =================
@@ -190,14 +267,15 @@ function Cards() {
   V.querySelectorAll("[data-deck]").forEach(b => b.onclick = () => { deck = b.dataset.deck; store.set("deck", deck); buildQueue(); Cards(); });
   $("#rev").onclick = () => { rev = !rev; store.set("rev", rev); open = false; Cards(); };
   if (!w) return;
-  $("#flip").onclick = () => { if (!open) { open = true; say(w.w); Cards(); } };
-  const next = ok => { grade(w.w, ok); if (ok) done++; else if (queue.length - qi > 3) queue.splice(qi + 4, 0, w); else queue.push(w);
+  $("#flip").onclick = () => { if (!open) { open = true; sayAuto(w.w); Cards(); } };
+  const next = ok => { grade(w.w, ok); log({ k: "card", w: w.w, ok: +ok, d: deck, r: +rev }); if (ok) done++; else if (queue.length - qi > 3) queue.splice(qi + 4, 0, w); else queue.push(w);
     qi++; open = false; stat(); if (qi >= queue.length) roundDone(); else Cards(); };
   $("#again").onclick = () => next(false); $("#knew").onclick = () => next(true);
 }
 function roundDone() {
   V.innerHTML = `<div class="card"><div class="score">${done}</div><p>words known this round</p>
     <button class="btn go" id="more">Next 20 cards</button></div>`;
+  sync();
   $("#more").onclick = () => { buildQueue(); Cards(); };
 }
 
@@ -275,7 +353,8 @@ function Drill() {
     const o = q.opts[+b.dataset.i];
     V.querySelectorAll(".opt").forEach(x => { if (q.opts[+x.dataset.i].ok) x.classList.add("ok"); });
     if (o.ok) drill.right++; else { b.classList.add("bad"); drill.miss.push(q.w); grade(q.w.w, false); }
-    say(q.w.w);
+    log({ k: q.kind.toLowerCase(), w: q.w.w, ok: +o.ok, a: o.t });
+    sayAuto(q.w.w);
     $("#after").innerHTML = `<div class="fb ${o.ok ? "ok" : "bad"}"><span class="hz">${esc(q.w.w)} ${sayBtn(q.w.w, "s2")}</span>${esc(q.w.p)} — ${esc(q.w.m)}</div>
       <button class="btn go" id="nx" style="margin-top:12px">Next</button>`;
     $("#nx").onclick = nextQ;
@@ -298,18 +377,19 @@ function sentenceQ(s, head) {
     const mine = chosen.map(c => c.t).join(""), strip = x => x.replace(/[。？！，、\s]/g, "");
     const ok = s.zh.some(a => strip(a) === mine);
     if (ok) drill.right++; else drill.miss.push({ w: s.zh[0], p: s.py, m: s.en, sent: 1 });
-    say(s.zh[0]);
+    log({ k: "sentence", zh: s.zh[0], ok: +ok, a: mine });
+    sayAuto(s.zh[0]);
     $("#after").innerHTML = `<div class="fb ${ok ? "ok" : "bad"}">${ok ? "Right!" : "Not quite. The sentence is:"}
       <span class="hz">${esc(s.zh.join(" / "))} ${sayBtn(s.zh[0], "s2")}</span>${esc(s.py)}<br><small>From: ${esc(s.t.replace(/[*`]/g, ""))}</small></div>
       <div class="row">${ok ? "" : '<button class="btn" id="fine">Mine was fine too</button>'}<button class="btn go" id="nx" ${ok ? 'style="grid-column:1/3"' : ""}>Next</button></div>`;
     $("#nx").onclick = nextQ;
-    const f = $("#fine"); if (f) f.onclick = () => { drill.right++; drill.miss.pop(); nextQ(); };
+    const f = $("#fine"); if (f) f.onclick = () => { log({ k: "fine", zh: s.zh[0], a: mine }); drill.right++; drill.miss.pop(); nextQ(); };
   };
   draw();
 }
 function drillDone() {
   const m = MODES.find(x => x.k === drill.k);
-  store.set("last", { s: drill.right, n: m.n });
+  store.set("last", { s: drill.right, n: m.n }); log({ k: "round", m: drill.k, s: drill.right, of: drill.qs.length }); sync();
   V.innerHTML = `<div class="card"><div class="score">${drill.right}/${drill.qs.length}</div><p>${esc(m.n)}</p>
     ${drill.miss.length ? `<h3 class="sub" style="text-align:left">To look at again${drill.miss.some(x => !x.sent) ? " — now in your Due cards" : ""}</h3>` +
       drill.miss.map(x => `<div class="miss"><span class="hz">${esc(x.w)}</span><span>${esc(x.p)} — ${esc(x.m)}</span></div>`).join("") : "<p>No mistakes. 很好！</p>"}
@@ -350,7 +430,7 @@ function Theory() {
   V.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sheet = +b.dataset.s; Theory(); $("main").scrollTop = 0; });
 }
 
-show(tabs[tab] ? tab : "cards");
+show(tabs[tab] ? tab : "cards"); sstat();
 
 // ---------- offline ----------
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
