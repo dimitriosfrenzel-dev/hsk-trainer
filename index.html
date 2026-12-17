@@ -381,6 +381,7 @@ const MODES = [
   { k: "char", hz: "字", n: "Find the character", d: "See English, pick the 汉字 — the recall you find hard" },
   { k: "tone", hz: "声", n: "Tones",              d: "Pick the pinyin with the right tone marks" },
   { k: "ear",  hz: "听", n: "Prices & times by ear", d: "Hear a price, time, date or number — pick what you heard" },
+  { k: "pair", hz: "声", n: "Sound pairs",         d: "Hear one word — which of the pair was it? Your own mix-ups come up most" },
   { k: "talk", hz: "聊", n: "Vendor role-play",   d: `${D.scenes.length} short scenes: fruit stall, café, asking the way, restaurant…` },
   { k: "sent", hz: "句", n: "Build the sentence", d: `Put words in order — ${SENT.length} sentences from your grammar sheets` } ];
 let drill = null;
@@ -391,7 +392,8 @@ function makeRound(k, n = 10) {
     return { k, n, scenes, si: 0, sc: scenes[0], step: 0, chat: [], qs: scenes.flatMap(sc => sc.steps.filter(x => x.y)), done: 0, right: 0, miss: [], answered: false }; }
   const qs = [], P = pool();
   for (let i = 0; i < n; i++) {
-    const m = k === "mix" ? ["mean", "char", "char", "tone", "sent", "ear"][Math.random() * 6 | 0] : k;
+    const m = k === "mix" ? ["mean", "char", "char", "tone", "sent", "ear", "pair"][Math.random() * 7 | 0] : k;
+    if (m === "pair") { qs.push(pairQ()); continue; }
     if (m === "ear") { qs.push(earQ()); continue; }
     if (m === "sent" && SENT.length) { qs.push(build(SENT[Math.random() * SENT.length | 0])); continue; }
     const w = P[Math.random() * P.length | 0];
@@ -416,6 +418,7 @@ function Drill() {
     <div class="bar"><i style="width:${drill.i / drill.qs.length * 100}%"></i></div>`;
   if (q.kind === "Sentence") return sentenceQ(q.s, head);
   if (q.kind === "Listening") return earView(q, head);
+  if (q.kind === "Sound pair") return pairView(q, head);
   V.innerHTML = head + `<div class="card">${q.prompt}</div><div class="q" style="margin-top:14px">${q.q}</div>
     <div class="opts">${q.opts.map((o, i) => `<button class="opt${q.hz ? " hzo" : ""}" data-i="${i}">${esc(o.t)}</button>`).join("")}</div><div id="after"></div>`;
   V.querySelectorAll(".opt").forEach(b => b.onclick = () => {
@@ -535,6 +538,35 @@ function earView(q, head) {
     if (o.ok) drill.right++; else { b.classList.add("bad"); drill.miss.push({ w: q.zh, p: q.py, m: q.opts.find(x => x.ok).t, sent: 1 }); }
     log({ k: "ear", zh: q.zh, ok: +o.ok, a: o.t });
     $("#after").innerHTML = `<div class="fb ${o.ok ? "ok" : "bad"}"><span class="hz">${esc(q.zh)} ${sayBtn(q.zh, "s2")}</span>${esc(q.py)}</div>
+      <button class="btn go" id="nx" style="margin-top:12px">Next</button>`;
+    $("#nx").onclick = nextQ;
+  });
+}
+
+// ---------- sound pairs ----------
+function pairQ() {
+  const P = D.pairs, useMine = P.mine.length && (Math.random() < .55 || !P.auto.length);
+  const group = useMine ? P.mine[Math.random() * P.mine.length | 0] : P.auto[Math.random() * P.auto.length | 0];
+  const target = group[Math.random() * group.length | 0];
+  return { kind: "Sound pair", target, opts: shuffle(group), mine: useMine };
+}
+const sayRate = (t, r) => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "zh-CN"; if (voice) u.voice = voice; u.rate = r; speechSynthesis.speak(u); } catch {} };
+function pairView(q, head) {
+  V.innerHTML = head + `<div class="card listen"><div class="q">${q.mine ? "One of your own mix-ups" : "Same sound, different tone"} — which one did you hear?</div>
+    <button class="play" id="play" aria-label="Play again">🔊</button><button class="back" id="slow">🐢 Play slowly</button></div>
+    <div class="opts">${q.opts.map((o, i) => `<button class="opt" data-i="${i}" style="display:flex;gap:14px;align-items:baseline"><span class="hz" style="font-size:30px">${esc(o.w)}</span>
+      <span><span class="py" style="font-size:19px">${esc(o.p)}</span> <span class="hint">${esc(o.m)}</span></span></button>`).join("")}</div><div id="after"></div>`;
+  say(q.target.w);
+  $("#play").onclick = () => say(q.target.w);
+  $("#slow").onclick = () => sayRate(q.target.w, .45);
+  V.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+    if (drill.answered) return; drill.answered = true;
+    const o = q.opts[+b.dataset.i], ok = o === q.target;
+    V.querySelectorAll(".opt").forEach(x => { if (q.opts[+x.dataset.i] === q.target) x.classList.add("ok"); });
+    if (ok) drill.right++; else { b.classList.add("bad"); drill.miss.push({ w: q.target.w, p: q.target.p, m: "not " + o.w + " " + o.p, sent: 1 }); }
+    log({ k: "pair", zh: q.target.w, ok: +ok, a: o.w });
+    $("#after").innerHTML = `<div class="fb ${ok ? "ok" : "bad"}">${ok ? "Right!" : "It was:"} <span class="hz">${esc(q.target.w)}</span>${esc(q.target.p)}
+      <div style="margin-top:8px;color:var(--ink)">Compare: ${q.opts.map(x => `<span class="hz" style="display:inline;font-size:20px">${esc(x.w)}</span> ${sayBtn(x.w, "s2")}`).join(" &nbsp; ")}</div></div>
       <button class="btn go" id="nx" style="margin-top:12px">Next</button>`;
     $("#nx").onclick = nextQ;
   });
