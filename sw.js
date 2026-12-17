@@ -1,5 +1,5 @@
 // Offline cache. build_app.py rewrites V on every build, so the phone picks up new data next time it's online.
-const V = "2026-12-17 16:26";
+const V = "2026-12-17 16:47";
 const FILES = ["./", "index.html", "data.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
