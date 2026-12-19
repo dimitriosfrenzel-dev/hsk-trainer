@@ -61,6 +61,7 @@ button{font:inherit;color:inherit}
 .btn.yes{background:var(--grnbg);color:var(--grn);border-color:transparent}
 .btn.go{background:var(--red);color:#fff;border-color:transparent;width:100%}
 .btn:disabled{opacity:.4}
+.row.half{margin-top:8px}.btn.part{min-height:48px;font-size:15px;line-height:1.2;padding:6px}.btn.part small{display:block;font-weight:400;font-size:12px;color:var(--mute);margin-top:2px}
 .meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin:10px 2px 0}
 .bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0 14px}.bar i{display:block;height:100%;background:var(--red)}
 .opts{display:grid;gap:10px;margin-top:14px}
@@ -262,8 +263,11 @@ const stat = () => { const d = W.filter(w => due(w.w) && met(w) && !mastered(w))
 const LV = ["New", "Learning", "Shaky", "Good", "Mastered"];
 const RATE = { card: [.4, .5], meaning: [.3, .4], character: [.3, .4], tones: [.2, .3], known: [.3, 0], lookup: [0, .12] };
 let mst = store.get("mst", {});
+// gaps: knew one half of a card but not the other — s = sound, m = meaning, c = character
+const GAPFIX = { tones: "s", meaning: "m", character: "c" };
+const gap = (w, k) => !!M(w)?.g?.[k];
 const dayKey = () => new Date().toDateString();
-const M = w => mst[w.w] || (w.k != null ? { m: w.k, n: w.kn, d: w.kd, t: w.kt }
+const M = w => mst[w.w] || (w.k != null ? { m: w.k, n: w.kn, d: w.kd, t: w.kt, g: Object.fromEntries([...(w.kg || "")].map(c => [c, 1])) }
   : srs[w.w] ? { m: [.2, .45, .6, .7, .8, .88, .93][srs[w.w].b], n: srs[w.w].b, d: 1, t: Date.now() }
   : (w.s || knownR(w.w)) ? { m: .3, n: 0, d: 0, t: 0 } : null);
 const level = w => { const x = M(w); if (!x) return 0;
@@ -273,11 +277,13 @@ const mastered = w => level(w) === 4;
 function learnFrom(e) {
   const ws = Array.isArray(e.w) ? e.w : e.w ? [e.w] : [];
   ws.forEach(word => { const w = byW[word]; if (!w) return;
-    const x = { m: 0, n: 0, d: 0, t: 0, ...(M(w) || {}) };
+    const x = { m: 0, n: 0, d: 0, t: 0, ...(M(w) || {}) }; x.g = { ...(x.g || {}) };
+    if (e.k === "card") { if (e.ok) x.g = {}; else if (e.miss) x.g[e.miss] = 1; }
+    if (e.ok && GAPFIX[e.k]) delete x.g[GAPFIX[e.k]];
     if (e.k === "learn") x.m = Math.max(x.m, .15);
     else if (RATE[e.k]) { const [up, down] = RATE[e.k], ok = e.k === "known" || !!e.ok;
       if (ok) { x.m += up * (1 - x.m); x.t = Date.now(); if (e.k !== "known") { x.n++; if (x.day !== dayKey()) { x.d++; x.day = dayKey(); } } }
-      else x.m -= down * x.m; }
+      else x.m -= down * (e.miss ? .5 : 1) * x.m; }
     else return;
     mst[word] = x; });
   store.set("mst", mst);
@@ -338,6 +344,9 @@ const DECKS = {
   bad:   { n: "Got wrong",    f: () => bad.filter(w => !mastered(w)) },
   new:   { n: "New words",    f: () => W.filter(w => !w.s && !knownR(w.w) && !mastered(w)) },
   all:   { n: "All HSK 1",    f: () => W.filter(w => !w.e && !mastered(w)) },
+  snd:   { n: "Forgot sound",     f: () => W.filter(w => gap(w, "s")), gap: 1 },
+  mng:   { n: "Forgot meaning",   f: () => W.filter(w => gap(w, "m")), gap: 1 },
+  chr:   { n: "Forgot character", f: () => W.filter(w => gap(w, "c")), gap: 1 },
   mast:  { n: "Mastered",     f: () => W.filter(mastered) } };
 let deck = store.get("deck", "due"), rev = store.get("rev", false), queue = [], qi = 0, open = false, done = 0;
 function buildQueue() {
@@ -347,7 +356,7 @@ function buildQueue() {
 }
 function Cards() {
   if (!queue.length || qi >= queue.length) buildQueue();
-  const chips = Object.entries(DECKS).map(([k, d]) => `<button class="chip" data-deck="${k}" aria-pressed="${k === deck}">${d.n}<i>${d.f().length}</i></button>`).join("");
+  const chips = Object.entries(DECKS).filter(([k, d]) => !d.gap || k === deck || d.f().length).map(([k, d]) => `<button class="chip" data-deck="${k}" aria-pressed="${k === deck}">${d.n}<i>${d.f().length}</i></button>`).join("");
   const w = queue[qi];
   let card;
   if (w && isNew(w)) return teachCard(w);
@@ -357,9 +366,11 @@ function Cards() {
                       : `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="hint">Tap to show</div>`;
     const back = `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="py">${esc(w.p)}</div><div class="mean">${esc(w.m)}</div>`
       + exHtml(w) + (w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : "");
-    const lv = level(w), tag = `<span class="tag lv${lv}">${LV[lv]}${w.x && lv < 3 ? " · got wrong before" : ""}</span>`;
+    const lv = level(w), tag = `<span class="tag lv${lv}">${LV[lv]}${gap(w, "s") ? " · sound?" : gap(w, "m") ? " · meaning?" : gap(w, "c") ? " · character?" : w.x && lv < 3 ? " · got wrong before" : ""}</span>`;
     card = `<div class="card flash" id="flip">${tag}${open ? sayBtn(w.w) : ""}${open ? back : front}</div>
-      <div class="row"><button class="btn no" id="again" ${open ? "" : "disabled"}>Again</button><button class="btn yes" id="knew" ${open ? "" : "disabled"}>Knew it</button></div>`;
+      ${open ? `<div class="row"><button class="btn no" data-g="0">Neither</button><button class="btn yes" data-g="1">Knew both</button></div>
+      <div class="row half"><button class="btn part" data-g="s">${rev ? "Only the character" : "Only the meaning"}<small>forgot the sound</small></button><button class="btn part" data-g="${rev ? "c" : "m"}">Only the sound<small>${rev ? "forgot the character" : "forgot the meaning"}</small></button></div>`
+      : `<div class="row"><button class="btn no" disabled>Neither</button><button class="btn yes" disabled>Knew both</button></div>`}`;
   }
   V.innerHTML = `<div class="chips">${chips}</div>
     <div class="toggle"><span>${rev ? "English → 汉字" : "汉字 → meaning"}</span><button id="rev">Flip direction</button></div>
@@ -369,9 +380,9 @@ function Cards() {
   $("#rev").onclick = () => { rev = !rev; store.set("rev", rev); open = false; Cards(); };
   if (!w) return;
   $("#flip").onclick = () => { if (!open) { open = true; sayAuto(w.w); Cards(); } };
-  const next = ok => { grade(w.w, ok); log({ k: "card", w: w.w, ok: +ok, d: deck, r: +rev }); if (ok) done++; else if (queue.length - qi > 3) queue.splice(qi + 4, 0, w); else queue.push(w);
+  const next = (ok, miss) => { grade(w.w, ok); log({ k: "card", w: w.w, ok: +ok, d: deck, r: +rev, ...(miss ? { miss } : {}) }); if (ok) done++; else if (queue.length - qi > 3) queue.splice(qi + 4, 0, w); else queue.push(w);
     qi++; open = false; stat(); if (qi >= queue.length) roundDone(); else Cards(); };
-  $("#again").onclick = () => next(false); $("#knew").onclick = () => next(true);
+  V.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { const g = b.dataset.g; if (g === "1") next(true); else if (g === "0") next(false); else next(false, g); });
 }
 function builtLine(w) {          // only the useful bit: meaning + sound part, or the picture story
   return [...new Set(w.w)].map(c => { const e = C[c]; if (!e) return "";
