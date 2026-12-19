@@ -167,6 +167,10 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 .seg button{border:0;background:none;border-radius:9px;min-height:40px;font-size:15px;font-weight:600;color:var(--mute);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .mode small .hz{font-size:1.1em}
+.ex{background:var(--bg);border-radius:12px;padding:10px 12px;text-align:left;margin-top:8px}
+.ex .hz{font-size:22px}.ex small{display:block;font-size:13px;color:var(--mute)}
+.teach .lbl{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-bottom:6px}
+.built{font-size:14px;color:var(--mute);margin-top:8px}.built .hz{font-size:20px;color:var(--ink)}
 :focus-visible{outline:3px solid var(--redt);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.card,.opt,.btn{transition:background .15s,border-color .15s}}
 </style>
@@ -240,6 +244,14 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-say]
 
 // ---------- words ----------
 const W = D.words, seen = W.filter(w => w.s), bad = W.filter(w => w.x);
+let rk = store.get("rk", {});                                         // words learned by reading a text without tapping them
+const knownR = w => !!(rk[w] || byWr(w)?.r);
+const byWr = w => D.words.find(x => x.w === w);
+const met = w => w.s || knownR(w.w) || !!srs[w.w];                     // allowed in drills: talked about, read, or learned in Cards
+const isNew = w => !w.s && !knownR(w.w) && !srs[w.w];                   // never met → teach first
+const exOf = w => (w.ex || []).map(i => D.ex[i]);
+const exHtml = (w, n = 1) => exOf(w).slice(0, n).map(([zh, py, en]) => `<div class="ex"><span class="hz">${esc(zh)}</span> ${sayBtn(zh, "s2")}
+  <small>${esc(py)}</small>${en ? `<small>${esc(en)}</small>` : ""}</div>`).join("");
 const byW = Object.fromEntries(W.map(w => [w.w, w]));
 const stat = () => { const d = W.filter(w => due(w.w)).length;
   $("#stat").textContent = `${seen.filter(w => !w.e).length}/${W.filter(w => !w.e).length} talked about` + (d ? ` · ${d} due` : ""); };
@@ -293,10 +305,10 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.d
 
 // ================= CARDS =================
 const DECKS = {
-  due:   { n: "Due",          f: () => { const d = W.filter(w => due(w.w)); return d.length ? d : seen.filter(w => !srs[w.w]); } },
+  due:   { n: "Due",          f: () => { const d = W.filter(w => due(w.w) && met(w)); return d.length ? d : W.filter(w => (w.s || knownR(w.w)) && !srs[w.w]); } },
   seen:  { n: "Talked about", f: () => seen },
   bad:   { n: "Got wrong",    f: () => bad },
-  new:   { n: "New words",    f: () => W.filter(w => !w.s) },
+  new:   { n: "New words",    f: () => W.filter(w => !w.s && !knownR(w.w)) },
   all:   { n: "All HSK 1",    f: () => W.filter(w => !w.e) } };
 let deck = store.get("deck", "due"), rev = store.get("rev", false), queue = [], qi = 0, open = false, done = 0;
 function buildQueue() {
@@ -309,12 +321,13 @@ function Cards() {
   const chips = Object.entries(DECKS).map(([k, d]) => `<button class="chip" data-deck="${k}" aria-pressed="${k === deck}">${d.n}<i>${d.f().length}</i></button>`).join("");
   const w = queue[qi];
   let card;
+  if (w && isNew(w)) return teachCard(w);
   if (!w) card = `<div class="card empty">Nothing here yet.</div>`;
   else {
     const front = rev ? `<div class="mean">${esc(w.m)}</div><div class="hint">Say it, picture the character, then tap</div>`
                       : `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="hint">Tap to show</div>`;
     const back = `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="py">${esc(w.p)}</div><div class="mean">${esc(w.m)}</div>`
-      + (w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : "");
+      + exHtml(w) + (w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : "");
     const tag = w.x ? `<span class="tag bad">got wrong before</span>` : w.s ? `<span class="tag seen">talked about</span>` : "";
     card = `<div class="card flash" id="flip">${tag}${open ? sayBtn(w.w) : ""}${open ? back : front}</div>
       <div class="row"><button class="btn no" id="again" ${open ? "" : "disabled"}>Again</button><button class="btn yes" id="knew" ${open ? "" : "disabled"}>Knew it</button></div>`;
@@ -330,6 +343,25 @@ function Cards() {
   const next = ok => { grade(w.w, ok); log({ k: "card", w: w.w, ok: +ok, d: deck, r: +rev }); if (ok) done++; else if (queue.length - qi > 3) queue.splice(qi + 4, 0, w); else queue.push(w);
     qi++; open = false; stat(); if (qi >= queue.length) roundDone(); else Cards(); };
   $("#again").onclick = () => next(false); $("#knew").onclick = () => next(true);
+}
+function builtLine(w) {          // only the useful bit: meaning + sound part, or the picture story
+  return [...new Set(w.w)].map(c => { const e = C[c]; if (!e) return "";
+    const g = p => esc((C[p]?.d || "").split(/[,;(]/)[0].trim());
+    let t = "";
+    if (e.t === "pictophonetic" && e.se && e.ph) t = `<span class="hz">${esc(e.se)}</span> ${g(e.se)} gives the meaning, <span class="hz">${esc(e.ph)}</span> ${esc(C[e.ph]?.p || "")} the sound`;
+    else if ((e.t === "ideographic" || e.t === "pictographic") && e.h) t = hzWrap(esc(e.h));
+    return t ? `<div class="built"><span class="hz">${esc(c)}</span> — ${t}</div>` : ""; }).join("");
+}
+function teachCard(w) {
+  V.innerHTML = `<div class="bar"><i style="width:${qi / queue.length * 100}%"></i></div>
+    <div class="card teach" style="text-align:center">${sayBtn(w.w)}<span class="lbl">New word</span>
+      <div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="py">${esc(w.p)}</div><div class="mean">${esc(w.m)}</div>
+      ${exHtml(w, 2)}${builtLine(w)}${w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : ""}</div>
+    <button class="btn go" id="got" style="margin-top:12px">Got it — test me in a moment</button>
+    <div class="meta"><span>${qi + 1} / ${queue.length}</span><span>first time: learn it, the quiz comes a few cards later</span></div>`;
+  sayAuto(w.w);
+  $("#got").onclick = () => { srs[w.w] = { b: 0, d: Date.now() }; saveSrs(); log({ k: "learn", w: w.w, d: deck });
+    queue.splice(Math.min(qi + 4, queue.length), 0, w); qi++; open = false; stat(); Cards(); };
 }
 function roundDone() {
   V.innerHTML = `<div class="card"><div class="score">${done}</div><p>words known this round</p>
@@ -369,7 +401,7 @@ function toneOptions(p) {
 function wordDeck(n) {
   const recent = new Set(store.get("recent", []));
   const score = w => Math.random() + (w.x ? .6 : 0) + (srs[w.w] && (srs[w.w].b === 0 || due(w.w)) ? .5 : 0) + (w.s ? .45 : 0) - (recent.has(w.w) ? 1.5 : 0);
-  const out = W.map(w => [score(w), w]).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
+  const out = W.filter(met).map(w => [score(w), w]).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
   store.set("recent", [...out.map(w => w.w), ...recent].slice(0, 150));
   return out;
 }
@@ -445,7 +477,7 @@ function Drill() {
     if (o.ok) drill.right++; else { b.classList.add("bad"); drill.miss.push(q.w); grade(q.w.w, false); }
     log({ k: q.kind.toLowerCase(), w: q.w.w, ok: +o.ok, a: o.t });
     sayAuto(q.w.w);
-    $("#after").innerHTML = `<div class="fb ${o.ok ? "ok" : "bad"}"><span class="hz">${esc(q.w.w)} ${sayBtn(q.w.w, "s2")}</span>${esc(q.w.p)} — ${esc(q.w.m)}</div>
+    $("#after").innerHTML = `<div class="fb ${o.ok ? "ok" : "bad"}"><span class="hz">${esc(q.w.w)} ${sayBtn(q.w.w, "s2")}</span>${esc(q.w.p)} — ${esc(q.w.m)}${exHtml(q.w)}</div>
       <button class="btn go" id="nx" style="margin-top:12px">Next</button>`;
     $("#nx").onclick = nextQ;
   });
@@ -625,7 +657,7 @@ function prepTalk() {
 
 // ================= READ =================
 const TX = D.texts;
-let rd = null, rdPart = 0, rdOpen = new Set(), rdSel = null, rdAns = {}, rdQs = [];
+let rd = null, rdPart = 0, rdOpen = new Set(), rdSel = null, rdAns = {}, rdQs = [], rdTapped = new Set();
 let showPy = store.get("rpy", false), showEn = store.get("ren", false);
 const readDone = () => store.get("readDone", {});
 function Read() {
@@ -633,14 +665,14 @@ function Read() {
   const dn = readDone();
   V.innerHTML = `<h2>Reading</h2><p class="hint" style="margin-top:-4px">Tap any word for its meaning. <span style="text-decoration:underline 2px var(--redt);text-underline-offset:4px">Underlined</span> = a new HSK 1 word.</p>` +
     TX.map((t, i) => `<button class="tcard" data-x="${i}">${dn[t.t] ? `<span class="done">✓ read</span>` : ""}<strong>${esc(t.t)}</strong>
-      <small>${esc(t.kind)} · ${esc(t.intro)}${t.parts.length > 1 ? ` · ${t.parts.length} parts` : ""} · ${t.new.length ? t.new.length + " new word" + (t.new.length > 1 ? "s" : "") : "no new words"}</small></button>`).join("");
-  V.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { rd = +b.dataset.x; rdPart = 0; rdOpen = new Set(); rdSel = null; rdAns = {};
+      <small>${esc(t.kind)} · ${esc(t.intro)}${t.parts.length > 1 ? ` · ${t.parts.length} parts` : ""} · ${(n => n ? n + " new word" + (n > 1 ? "s" : "") : "no new words")(t.new.filter(w => !knownR(w)).length)}</small></button>`).join("");
+  V.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { rd = +b.dataset.x; rdPart = 0; rdOpen = new Set(); rdSel = null; rdAns = {}; rdTapped = new Set();
     rdQs = TX[rd].qs.map(q => ({ ...q, o: shuffle(q.o) })); reader(); $("main").scrollTop = 0; });
 }
 function reader() {
   const t = TX[rd], part = t.parts[rdPart], lastPart = rdPart === t.parts.length - 1;
   const tk = (k, id) => { if (k.length < 2) return esc(k[0]);
-    const cls = "tk" + (k[3] === 1 ? " n" : k[3] === 2 ? " x" : "") + (rdSel === id ? " on" : "");
+    const cls = "tk" + (k[3] === 1 && !knownR(k[0]) ? " n" : k[3] === 2 ? " x" : "") + (rdSel === id ? " on" : "");
     return `<span class="${cls}" data-k="${id}">${showPy ? `<ruby>${esc(k[0])}<rt>${esc(k[1])}</rt></ruby>` : esc(k[0])}</span>`; };
   const html = part.map((para, pi) => {
     const isDlg = para.some(se => se.sp);
@@ -672,10 +704,12 @@ function reader() {
   const pv = $("#prev"); if (pv) pv.onclick = () => { rdPart--; rdSel = null; reader(); $("main").scrollTop = 0; };
   const nx = $("#next"); if (nx) nx.onclick = () => { rdPart++; rdSel = null; reader(); $("main").scrollTop = 0; };
   const fi = $("#fin"); if (fi) fi.onclick = () => { const d = readDone(); d[t.t] = Date.now(); store.set("readDone", d);
+    const learned = t.new.filter(w => !rdTapped.has(w) && !knownR(w));          // read without needing help → known
+    if (learned.length) { learned.forEach(w => rk[w] = Date.now()); store.set("rk", rk); log({ k: "known", w: learned, sc: t.t }); }
     log({ k: "read", sc: t.t, s: rdQs.filter((q, qi) => q.o[rdAns[qi]]?.ok).length, of: rdQs.length }); sync(); rd = null; Read(); $("main").scrollTop = 0; };
   V.querySelectorAll("[data-tr]").forEach(b => b.onclick = e => { e.stopPropagation(); const id = b.dataset.tr; rdOpen.has(id) ? rdOpen.delete(id) : rdOpen.add(id); keep(reader); });
   V.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const id = b.dataset.k; if (rdSel === id) { rdSel = null; return keep(reader); }
-    rdSel = id; const k = tokAt(id); sayAuto(k[0]);
+    rdSel = id; const k = tokAt(id); sayAuto(k[0]); rdTapped.add(k[0]);
     if (byW[k[0]]) { const s = srs[k[0]] || { b: 0 }; s.d = Date.now(); srs[k[0]] = s; saveSrs(); }       // looked up → due in Cards
     log({ k: "lookup", w: k[0], sc: t.t, n: k[3] === 1 ? 1 : 0 }); keep(reader); });
   const cl = $("#pcl"); if (cl) cl.onclick = () => { rdSel = null; keep(reader); };
