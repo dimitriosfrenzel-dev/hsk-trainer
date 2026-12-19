@@ -365,11 +365,28 @@ function toneOptions(p) {
   }
   return shuffle([...set]);
 }
-const pool = () => { const p = [...seen, ...bad, ...bad]; return p.length >= 8 ? p : W; };
-function mcMeaning(w) { const others = pick(W.filter(o => o.m !== w.m && o.w !== w.w), 3);
+// pick n different words: weak / due / talked-about first, a share of new HSK 1 words, nothing asked in the last rounds
+function wordDeck(n) {
+  const recent = new Set(store.get("recent", []));
+  const score = w => Math.random() + (w.x ? .6 : 0) + (srs[w.w] && (srs[w.w].b === 0 || due(w.w)) ? .5 : 0) + (w.s ? .45 : 0) - (recent.has(w.w) ? 1.5 : 0);
+  const out = W.map(w => [score(w), w]).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
+  store.set("recent", [...out.map(w => w.w), ...recent].slice(0, 150));
+  return out;
+}
+// wrong options that look or sound alike: shared character, shared part (radical), same length
+function lookalikes(w) {
+  const parts = new Set([...w.w].flatMap(c => [c, C[c]?.r, C[c]?.se, ...partsOf(c)]).filter(Boolean));
+  const sc = o => ([...o.w].some(c => w.w.includes(c)) ? 3 : 0) + ([...o.w].some(c => parts.has(C[c]?.r) || parts.has(C[c]?.se) || partsOf(c).some(p => parts.has(p))) ? 2 : 0)
+    + (o.w.length === w.w.length ? 1.5 : 0) + Math.random() * 1.5;
+  const STOP = new Set(["to", "the", "a", "an", "of", "be", "one", "in", "on", "at", "and", "or", "(mw)", "particle"]);
+  const keys = m => new Set(m.toLowerCase().split(/[^a-z…'-]+/).filter(x => x.length > 1 && !STOP.has(x)));
+  const mine = keys(w.m), clash = o => [...keys(o.m)].some(k => mine.has(k));           // 去 "to go" vs 走 "to walk; to go"
+  const cand = W.filter(o => o.w !== w.w && o.m !== w.m && !clash(o)).map(o => [sc(o), o]).sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]);
+  return pick(cand, 3);
+}
+function mcMeaning(w) { const others = lookalikes(w);
   return { kind: "Meaning", prompt: `<div class="big${lenCls(w.w)}">${esc(w.w)}</div>`, q: "What does it mean?", opts: shuffle([w, ...others]).map(o => ({ t: o.m, ok: o === w })), w }; }
-function mcChar(w) { const same = W.filter(o => o.w !== w.w && o.m !== w.m && o.w.length === w.w.length);
-  const others = pick(same.length >= 3 ? same : W.filter(o => o.w !== w.w), 3);
+function mcChar(w) { const others = lookalikes(w);
   return { kind: "Character", prompt: `<div class="en">${esc(w.m)}</div>`, q: "Which characters?", hz: true, opts: shuffle([w, ...others]).map(o => ({ t: o.w, ok: o === w })), w }; }
 function mcTone(w) { return { kind: "Tones", prompt: `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="hint">${esc(w.m)}</div>`, q: "Which pinyin is right?",
   opts: toneOptions(w.p).map(t => ({ t, ok: t === w.p })), w }; }
@@ -390,13 +407,13 @@ function makeRound(k, n = 10) {
     let list = shuffle(D.scenes.map((_, i) => i)); if (n < list.length && list[0] === last) list.push(list.shift());
     const scenes = list.slice(0, n).map(i => D.scenes[i]); store.set("scene", D.scenes.indexOf(scenes[scenes.length - 1]));
     return { k, n, scenes, si: 0, sc: scenes[0], step: 0, chat: [], qs: scenes.flatMap(sc => sc.steps.filter(x => x.y)), done: 0, right: 0, miss: [], answered: false }; }
-  const qs = [], P = pool();
+  const qs = [], P = wordDeck(n);
   for (let i = 0; i < n; i++) {
     const m = k === "mix" ? ["mean", "char", "char", "tone", "sent", "ear", "pair"][Math.random() * 7 | 0] : k;
     if (m === "pair") { qs.push(pairQ()); continue; }
     if (m === "ear") { qs.push(earQ()); continue; }
     if (m === "sent" && SENT.length) { qs.push(build(SENT[Math.random() * SENT.length | 0])); continue; }
-    const w = P[Math.random() * P.length | 0];
+    const w = P[i];
     qs.push(m === "mean" ? mcMeaning(w) : m === "tone" ? mcTone(w) : mcChar(w));
   }
   if (k === "sent") qs.splice(0, qs.length, ...pick(SENT, Math.min(n, SENT.length)).map(build));
@@ -608,7 +625,7 @@ function prepTalk() {
 
 // ================= READ =================
 const TX = D.texts;
-let rd = null, rdPart = 0, rdOpen = new Set(), rdSel = null, rdAns = {};
+let rd = null, rdPart = 0, rdOpen = new Set(), rdSel = null, rdAns = {}, rdQs = [];
 let showPy = store.get("rpy", false), showEn = store.get("ren", false);
 const readDone = () => store.get("readDone", {});
 function Read() {
@@ -617,7 +634,8 @@ function Read() {
   V.innerHTML = `<h2>Reading</h2><p class="hint" style="margin-top:-4px">Tap any word for its meaning. <span style="text-decoration:underline 2px var(--redt);text-underline-offset:4px">Underlined</span> = a new HSK 1 word.</p>` +
     TX.map((t, i) => `<button class="tcard" data-x="${i}">${dn[t.t] ? `<span class="done">✓ read</span>` : ""}<strong>${esc(t.t)}</strong>
       <small>${esc(t.kind)} · ${esc(t.intro)}${t.parts.length > 1 ? ` · ${t.parts.length} parts` : ""} · ${t.new.length ? t.new.length + " new word" + (t.new.length > 1 ? "s" : "") : "no new words"}</small></button>`).join("");
-  V.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { rd = +b.dataset.x; rdPart = 0; rdOpen = new Set(); rdSel = null; rdAns = {}; reader(); $("main").scrollTop = 0; });
+  V.querySelectorAll("[data-x]").forEach(b => b.onclick = () => { rd = +b.dataset.x; rdPart = 0; rdOpen = new Set(); rdSel = null; rdAns = {};
+    rdQs = TX[rd].qs.map(q => ({ ...q, o: shuffle(q.o) })); reader(); $("main").scrollTop = 0; });
 }
 function reader() {
   const t = TX[rd], part = t.parts[rdPart], lastPart = rdPart === t.parts.length - 1;
@@ -630,7 +648,7 @@ function reader() {
       const body = se.s.map((k, ki) => tk(k, sid + "." + ki)).join("") + `<button class="tr" data-tr="${sid}" aria-label="Translate sentence">${open ? "▴" : "译"}</button>`
         + (open ? `<span class="en-l">${esc(se.en)}</span>` : "");
       return isDlg ? `<span class="dl">${se.sp ? `<span class="sp">${esc(se.sp)}</span>` : ""}${body}</span>` : body; }).join("")}</p>`; }).join("");
-  const qs = lastPart ? t.qs.map((q, qi) => { const a = rdAns[qi];
+  const qs = lastPart ? rdQs.map((q, qi) => { const a = rdAns[qi];
     return `<div class="card rq" style="text-align:left"><div class="hz" style="font-size:22px">${esc(q.q)}</div><div class="hint">${esc(q.en)}</div>
       <div class="opts" style="margin-top:10px">${q.o.map((o, oi) => `<button class="opt hzo" style="font-size:20px;text-align:left" data-q="${qi}" data-o="${oi}"
         ${a !== undefined ? "disabled" : ""}>${esc(o.zh)}</button>`).join("")}</div></div>`; }).join("") : "";
@@ -641,12 +659,12 @@ function reader() {
     <div class="text${showPy ? " wpy" : ""}">${html}</div>
     <div class="row">${rdPart > 0 ? `<button class="btn" id="prev">‹ Part ${rdPart}</button>` : "<span></span>"}
       ${!lastPart ? `<button class="btn go" id="next">Part ${rdPart + 2} ›</button>` : ""}</div>
-    ${lastPart && t.qs.length ? `<h3 class="sub">Did you understand?</h3>${qs}` : ""}
-    ${lastPart && Object.keys(rdAns).length === t.qs.length ? `<button class="btn go" id="fin" style="margin-top:14px">Done ✓</button>` : ""}
+    ${lastPart && rdQs.length ? `<h3 class="sub">Did you understand?</h3>${qs}` : ""}
+    ${lastPart && Object.keys(rdAns).length === rdQs.length ? `<button class="btn go" id="fin" style="margin-top:14px">Done ✓</button>` : ""}
     <div style="height:150px"></div>${rdSel ? popup() : ""}`;
-  V.querySelectorAll("[data-q]").forEach(b => { const a = rdAns[+b.dataset.q], o = t.qs[+b.dataset.q].o[+b.dataset.o];
+  V.querySelectorAll("[data-q]").forEach(b => { const a = rdAns[+b.dataset.q], o = rdQs[+b.dataset.q].o[+b.dataset.o];
     if (a !== undefined) { if (o.ok) b.classList.add("ok"); else if (a === +b.dataset.o) b.classList.add("bad"); }
-    b.onclick = () => { if (rdAns[+b.dataset.q] !== undefined) return; const qi = +b.dataset.q, q = t.qs[qi], oi = +b.dataset.o;
+    b.onclick = () => { if (rdAns[+b.dataset.q] !== undefined) return; const qi = +b.dataset.q, q = rdQs[qi], oi = +b.dataset.o;
       rdAns[qi] = oi; log({ k: "readq", zh: q.o.find(x => x.ok).zh, ok: +!!q.o[oi].ok, a: q.o[oi].zh, sc: t.t }); keep(reader); }; });
   $("#bk").onclick = () => { rd = null; rdSel = null; Read(); };
   $("#tpy").onclick = () => { showPy = !showPy; store.set("rpy", showPy); keep(reader); };
@@ -654,7 +672,7 @@ function reader() {
   const pv = $("#prev"); if (pv) pv.onclick = () => { rdPart--; rdSel = null; reader(); $("main").scrollTop = 0; };
   const nx = $("#next"); if (nx) nx.onclick = () => { rdPart++; rdSel = null; reader(); $("main").scrollTop = 0; };
   const fi = $("#fin"); if (fi) fi.onclick = () => { const d = readDone(); d[t.t] = Date.now(); store.set("readDone", d);
-    log({ k: "read", sc: t.t, s: t.qs.filter((q, qi) => q.o[rdAns[qi]]?.ok).length, of: t.qs.length }); sync(); rd = null; Read(); $("main").scrollTop = 0; };
+    log({ k: "read", sc: t.t, s: rdQs.filter((q, qi) => q.o[rdAns[qi]]?.ok).length, of: rdQs.length }); sync(); rd = null; Read(); $("main").scrollTop = 0; };
   V.querySelectorAll("[data-tr]").forEach(b => b.onclick = e => { e.stopPropagation(); const id = b.dataset.tr; rdOpen.has(id) ? rdOpen.delete(id) : rdOpen.add(id); keep(reader); });
   V.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const id = b.dataset.k; if (rdSel === id) { rdSel = null; return keep(reader); }
     rdSel = id; const k = tokAt(id); sayAuto(k[0]);
