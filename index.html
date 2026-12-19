@@ -171,6 +171,8 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 .ex .hz{font-size:22px}.ex small{display:block;font-size:13px;color:var(--mute)}
 .teach .lbl{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-bottom:6px}
 .built{font-size:14px;color:var(--mute);margin-top:8px}.built .hz{font-size:20px;color:var(--ink)}
+.tag.lv0,.tag.lv1{background:var(--redbg);color:var(--redt)}.tag.lv2{background:light-dark(#fff1d6,#3a2c10);color:light-dark(#9a5b00,#f0b450)}
+.tag.lv3{background:var(--grnbg);color:var(--grn)}.tag.lv4{background:var(--grn);color:var(--bg)}
 :focus-visible{outline:3px solid var(--redt);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.card,.opt,.btn{transition:background .15s,border-color .15s}}
 </style>
@@ -208,7 +210,7 @@ const grade = (w, ok) => { const s = srs[w] || { b: 0 }; s.b = ok ? Math.min(s.b
 const REPO = "dimitriosfrenzel-dev/hsk-trainer-data";
 let dev = store.get("dev", null); if (!dev) { dev = Math.random().toString(36).slice(2, 8); store.set("dev", dev); }
 let pend = store.get("log", []), syncing = false, setOpen = false;
-const log = e => { e.t = Date.now(); pend.push(e); store.set("log", pend); sstat(); };
+const log = e => { e.t = Date.now(); pend.push(e); store.set("log", pend); sstat(); learnFrom(e); };
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
 const b64 = str => { const by = new TextEncoder().encode(str); let bin = ""; for (let i = 0; i < by.length; i += 8192) bin += String.fromCharCode(...by.subarray(i, i + 8192)); return btoa(bin); };
 const payload = () => ({ device: dev, sent: Date.now(), app: D.built, events: pend.slice(), srs, last: store.get("last", null) });
@@ -253,8 +255,33 @@ const exOf = w => (w.ex || []).map(i => D.ex[i]);
 const exHtml = (w, n = 1) => exOf(w).slice(0, n).map(([zh, py, en]) => `<div class="ex"><span class="hz">${esc(zh)}</span> ${sayBtn(zh, "s2")}
   <small>${esc(py)}</small>${en ? `<small>${esc(en)}</small>` : ""}</div>`).join("");
 const byW = Object.fromEntries(W.map(w => [w.w, w]));
-const stat = () => { const d = W.filter(w => due(w.w)).length;
-  $("#stat").textContent = `${seen.filter(w => !w.e).length}/${W.filter(w => !w.e).length} talked about` + (d ? ` · ${d} due` : ""); };
+const stat = () => { const d = W.filter(w => due(w.w) && met(w) && !mastered(w)).length, mm = W.filter(mastered).length;
+  $("#stat").textContent = `${mm} mastered` + (d ? ` · ${d} due` : ""); };
+
+// ---------- mastery: how well he knows each word (same rules as scripts/pull_progress.py) ----------
+const LV = ["New", "Learning", "Shaky", "Good", "Mastered"];
+const RATE = { card: [.4, .5], meaning: [.3, .4], character: [.3, .4], tones: [.2, .3], known: [.3, 0], lookup: [0, .12] };
+let mst = store.get("mst", {});
+const dayKey = () => new Date().toDateString();
+const M = w => mst[w.w] || (w.k != null ? { m: w.k, n: w.kn, d: w.kd, t: w.kt }
+  : srs[w.w] ? { m: [.2, .45, .6, .7, .8, .88, .93][srs[w.w].b], n: srs[w.w].b, d: 1, t: Date.now() }
+  : (w.s || knownR(w.w)) ? { m: .3, n: 0, d: 0, t: 0 } : null);
+const level = w => { const x = M(w); if (!x) return 0;
+  if (x.m >= .85 && x.n >= 3 && x.d >= 2 && Date.now() - x.t < 30 * DAY) return 4;
+  return x.m >= .65 ? 3 : x.m >= .4 ? 2 : 1; };
+const mastered = w => level(w) === 4;
+function learnFrom(e) {
+  const ws = Array.isArray(e.w) ? e.w : e.w ? [e.w] : [];
+  ws.forEach(word => { const w = byW[word]; if (!w) return;
+    const x = { m: 0, n: 0, d: 0, t: 0, ...(M(w) || {}) };
+    if (e.k === "learn") x.m = Math.max(x.m, .15);
+    else if (RATE[e.k]) { const [up, down] = RATE[e.k], ok = e.k === "known" || !!e.ok;
+      if (ok) { x.m += up * (1 - x.m); x.t = Date.now(); if (e.k !== "known") { x.n++; if (x.day !== dayKey()) { x.d++; x.day = dayKey(); } } }
+      else x.m -= down * x.m; }
+    else return;
+    mst[word] = x; });
+  store.set("mst", mst);
+}
 
 // ---------- settings / sync ----------
 const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new?name=hsk-trainer-sync&description=" +
@@ -305,15 +332,17 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.d
 
 // ================= CARDS =================
 const DECKS = {
-  due:   { n: "Due",          f: () => { const d = W.filter(w => due(w.w) && met(w)); return d.length ? d : W.filter(w => (w.s || knownR(w.w)) && !srs[w.w]); } },
-  seen:  { n: "Talked about", f: () => seen },
-  bad:   { n: "Got wrong",    f: () => bad },
-  new:   { n: "New words",    f: () => W.filter(w => !w.s && !knownR(w.w)) },
-  all:   { n: "All HSK 1",    f: () => W.filter(w => !w.e) } };
+  due:   { n: "Due",          f: () => { const d = W.filter(w => due(w.w) && met(w) && !mastered(w)); return d.length ? d : W.filter(w => met(w) && !mastered(w)); } },
+  weak:  { n: "Weakest",      f: () => W.filter(w => met(w) && level(w) <= 2) },
+  seen:  { n: "Talked about", f: () => seen.filter(w => !mastered(w)) },
+  bad:   { n: "Got wrong",    f: () => bad.filter(w => !mastered(w)) },
+  new:   { n: "New words",    f: () => W.filter(w => !w.s && !knownR(w.w) && !mastered(w)) },
+  all:   { n: "All HSK 1",    f: () => W.filter(w => !w.e && !mastered(w)) },
+  mast:  { n: "Mastered",     f: () => W.filter(mastered) } };
 let deck = store.get("deck", "due"), rev = store.get("rev", false), queue = [], qi = 0, open = false, done = 0;
 function buildQueue() {
   const ws = DECKS[deck].f();
-  const score = w => srs[w.w] ? (due(w.w) ? 0 : 1 + srs[w.w].b) : .5;   // due first, then unseen, then by box
+  const score = w => (srs[w.w] && due(w.w) ? 0 : 1) + (M(w)?.m ?? .3) + Math.random() * .25;   // due first, then weakest
   queue = shuffle(ws).sort((a, b) => score(a) - score(b)).slice(0, 20); qi = 0; done = 0; open = false;
 }
 function Cards() {
@@ -328,7 +357,7 @@ function Cards() {
                       : `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="hint">Tap to show</div>`;
     const back = `<div class="big${lenCls(w.w)}">${esc(w.w)}</div><div class="py">${esc(w.p)}</div><div class="mean">${esc(w.m)}</div>`
       + exHtml(w) + (w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : "");
-    const tag = w.x ? `<span class="tag bad">got wrong before</span>` : w.s ? `<span class="tag seen">talked about</span>` : "";
+    const lv = level(w), tag = `<span class="tag lv${lv}">${LV[lv]}${w.x && lv < 3 ? " · got wrong before" : ""}</span>`;
     card = `<div class="card flash" id="flip">${tag}${open ? sayBtn(w.w) : ""}${open ? back : front}</div>
       <div class="row"><button class="btn no" id="again" ${open ? "" : "disabled"}>Again</button><button class="btn yes" id="knew" ${open ? "" : "disabled"}>Knew it</button></div>`;
   }
@@ -400,7 +429,7 @@ function toneOptions(p) {
 // pick n different words: weak / due / talked-about first, a share of new HSK 1 words, nothing asked in the last rounds
 function wordDeck(n) {
   const recent = new Set(store.get("recent", []));
-  const score = w => Math.random() + (w.x ? .6 : 0) + (srs[w.w] && (srs[w.w].b === 0 || due(w.w)) ? .5 : 0) + (w.s ? .45 : 0) - (recent.has(w.w) ? 1.5 : 0);
+  const score = w => Math.random() + (1 - (M(w)?.m ?? .3)) * .9 + (w.x ? .3 : 0) - (mastered(w) ? .7 : 0) - (recent.has(w.w) ? 1.5 : 0);
   const out = W.filter(met).map(w => [score(w), w]).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
   store.set("recent", [...out.map(w => w.w), ...recent].slice(0, 150));
   return out;
