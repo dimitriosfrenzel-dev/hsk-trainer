@@ -34,7 +34,7 @@ header span{margin-left:auto;font-size:13px;opacity:.9;text-align:right}
 .set .btn{width:100%;margin-top:8px}
 main{flex:1;overflow-y:auto;padding:16px 16px 24px;-webkit-overflow-scrolling:touch}
 .wrap{max-width:560px;margin:0 auto}
-nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);background:var(--bg);
+nav{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line);background:var(--bg);
  padding-bottom:env(safe-area-inset-bottom)}
 nav button{background:none;border:0;color:var(--mute);font:inherit;font-size:12px;padding:8px 0 6px;min-height:56px;cursor:pointer}
 nav button b{display:block;font-family:var(--hz);font-size:24px;line-height:1.1;font-weight:500}
@@ -173,6 +173,18 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 .teach .lbl{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-bottom:6px}
 .built{font-size:14px;color:var(--mute);margin-top:8px}.built .hz{font-size:20px;color:var(--ink)}
 .tag.lv0,.tag.lv1{background:var(--redbg);color:var(--redt)}.tag.lv2{background:light-dark(#fff1d6,#3a2c10);color:light-dark(#9a5b00,#f0b450)}
+.lnum{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--bg);border:1px solid var(--line);font:600 14px -apple-system,system-ui,sans-serif;margin-right:10px;vertical-align:3px}
+.tcard.cont{background:var(--red);color:#fff;border-color:transparent}.tcard.cont small{color:#fff;opacity:.85}
+.ldots{display:flex;gap:6px;margin:6px 0 14px}.ldots button{flex:1;height:6px;border:0;border-radius:3px;background:var(--line);padding:0;cursor:pointer}
+.ldots button.past{background:var(--grn)}.ldots button.on{background:var(--red)}
+.lh{font-size:20px;margin:6px 0 10px}.lh .hz{font-size:1.15em}
+.lpage{font-size:16px;line-height:1.55}.lpage p{margin:8px 0}.lpage .hz{font-size:1.3em}.lpage .ex .hz{font-size:24px}
+.pat{font-weight:600;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:10px;padding:10px 12px;margin:10px 0}
+.lnote{background:light-dark(#e8f0fb,#14243a);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
+.lbad{background:var(--redbg);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}.lbad b{color:var(--redt);display:block;font-size:13px}
+.lpage.cult{background:light-dark(#fff6e5,#2d2414);border-radius:14px;padding:6px 14px}
+.lw{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;position:relative;text-align:left}
+.lw .big{font-size:48px;line-height:1.1}.lw .py{font-size:18px}.lw .mean{font-size:16px;padding-right:44px}
 .tag.lv3{background:var(--grnbg);color:var(--grn)}.tag.lv4{background:var(--grn);color:var(--bg)}
 :focus-visible{outline:3px solid var(--redt);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.card,.opt,.btn{transition:background .15s,border-color .15s}}
@@ -182,6 +194,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 <header><h1><b>学</b>Trainer</h1><span id="stat"></span><button id="sync" aria-label="Sync and settings">⚙︎</button></header>
 <main><div class="wrap" id="view"></div></main>
 <nav role="tablist">
+ <button role="tab" data-t="learn"><b>学</b>Learn</button>
  <button role="tab" data-t="cards"><b>卡</b>Cards</button>
  <button role="tab" data-t="drill"><b>练</b>Drill</button>
  <button role="tab" data-t="read"><b>读</b>Read</button>
@@ -250,8 +263,8 @@ const W = D.words, seen = W.filter(w => w.s), bad = W.filter(w => w.x);
 let rk = store.get("rk", {});                                         // words learned by reading a text without tapping them
 const knownR = w => !!(rk[w] || byWr(w)?.r);
 const byWr = w => D.words.find(x => x.w === w);
-const met = w => w.s || knownR(w.w) || !!srs[w.w];                     // allowed in drills: talked about, read, or learned in Cards
-const isNew = w => !w.s && !knownR(w.w) && !srs[w.w];                   // never met → teach first
+const met = w => w.s || knownR(w.w) || !!srs[w.w] || unlockedW.has(w.w);   // + read in a Learn chapter                     // allowed in drills: talked about, read, or learned in Cards
+const isNew = w => !met(w);                   // never met → teach first
 const exOf = w => (w.ex || []).map(i => D.ex[i]);
 const exHtml = (w, n = 1) => exOf(w).slice(0, n).map(([zh, py, en]) => `<div class="ex"><span class="hz">${esc(zh)}</span> ${sayBtn(zh, "s2")}
   <small>${esc(py)}</small>${en ? `<small>${esc(en)}</small>` : ""}</div>`).join("");
@@ -332,9 +345,118 @@ $("#sync").onclick = () => setOpen ? (setOpen = false, show(tab)) : Settings();
 // ---------- tabs ----------
 let tab = location.hash.slice(1) || store.get("tab", "cards");
 if (tab === "sounds") { tab = "theory"; store.set("thSeg", "sounds"); }
-const tabs = { cards: Cards, drill: Drill, read: Read, chars: Chars, theory: Theory };
+const tabs = { learn: Learn, cards: Cards, drill: Drill, read: Read, chars: Chars, theory: Theory };
 const show = t => { setOpen = false; tab = t; store.set("tab", t); document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === t)); $("main").scrollTop = 0; stat(); tabs[t](); };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.t === tab) { charSel = null; sheet = null; rd = null; } show(b.dataset.t); });
+
+// ================= LEARN =================
+// chapters from reference/Learn HSK*.md · progress in store "lp": id → {p: page, read: ms (words unlocked), done: ms, s, of}
+const LV_ = D.learn || [], CH = LV_.flatMap(l => l.chapters.map(c => ({ ...c, lvl: l.name, id: l.name + "/" + c.n })));
+let lp = store.get("lp", {});
+const saveLp = () => store.set("lp", lp);
+const unlockedW = new Set(); const relock = () => { unlockedW.clear(); CH.forEach(c => { if (lp[c.id]?.read) c.words.forEach(w => unlockedW.add(w)); }); }; relock();
+const chOf = {}; CH.forEach(c => c.words.forEach(w => chOf[w] = c));
+const chState = c => lp[c.id]?.done ? "done" : (lp[c.id]?.p > 0 || lp[c.id]?.read) ? "prog" : c.pre;
+const PILL = { done: ["✓ Done", "lv3"], review: ["Review", "lv2"], prog: ["In progress", "lv0"], new: ["New", "lv1"] };
+let lc = null, lpg = 0, lSel = null, lAns = {}, lQs = [], lOpen = new Set(), lShowAll = false;
+const md = t => hzWrap(esc(t)).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])✗/g, '$1<span class="err-t">✗</span>').replace(/✓/g, '<span class="ok-t">✓</span>');
+function Learn() {
+  if (lc) return lesson();
+  const cur = CH.filter(c => chState(c) === "prog").sort((a, b) => (lp[b.id].t || 0) - (lp[a.id].t || 0))[0];
+  const next = cur || CH.find(c => chState(c) === "new" || chState(c) === "review");
+  V.innerHTML = `<h2>Learn</h2>
+    ${next ? `<button class="tcard cont" data-c="${next.id}"><small>${cur ? "Continue" : "Up next"}</small><strong>${next.n} · ${esc(next.t)}</strong>
+      <small>${esc(next.en)}${cur ? ` · page ${(lp[cur.id].p || 0) + 1} of ${cur.pages.length + 1}` : ""}</small></button>` : ""}
+    ${LV_.map(l => { const cs = CH.filter(c => c.lvl === l.name), nd = cs.filter(c => chState(c) === "done").length;
+      return `<h3 class="sub">${esc(l.name)} · ${cs.length} chapters · ${nd} done</h3>` + cs.map(c => { const s = chState(c), [pl, cl] = PILL[s];
+        const fresh = c.words.filter(w => byW[w] && !met(byW[w])).length;
+        return `<button class="tcard lch" data-c="${c.id}"><span class="tag ${cl}" style="position:static;float:right">${pl}</span>
+          <strong><span class="lnum">${c.n}</span>${esc(c.t)}</strong><small>${esc(c.en)} · ${esc(c.intro)}${fresh ? ` · ${fresh} new word${fresh > 1 ? "s" : ""}` : ""}</small></button>`; }).join(""); }).join("")}
+    <p class="hint">HSK 2 comes after HSK 1 is finished. <b>Review</b> = covered in your course, but a grammar point is still shaky. Words in a chapter show up in Cards and Drills once you have read it.</p>`;
+  V.querySelectorAll("[data-c]").forEach(b => b.onclick = () => openCh(CH.find(c => c.id === b.dataset.c)));
+}
+function openCh(c) { lc = c; const st = lp[c.id] || {}; lpg = st.done ? 0 : Math.min(st.p || 0, c.pages.length); lSel = null; lAns = {}; lOpen = new Set(); lShowAll = false; lQs = null; lesson(); $("main").scrollTop = 0; }
+function checkQs(c) {
+  const ws = shuffle(c.words.map(w => byW[w]).filter(Boolean)), wq = ws.slice(0, 3).map(w => { const o = lookalikes(w);
+    return { q: w.w, en: "What does it mean?", w: w.w, o: shuffle([{ zh: w.m, ok: 1 }, ...o.map(x => ({ zh: x.m }))]) }; });
+  return [...c.qs.map(q => ({ ...q, o: shuffle(q.o) })), ...wq];
+}
+function lBlock(b, bi) {
+  const [k] = b;
+  if (k === "p") return `<p>${md(b[1])}</p>`;
+  if (k === "pat") return `<div class="pat">${md(b[1])}</div>`;
+  if (k === "note") return `<div class="lnote">${b[1].startsWith("Greek:") ? `<b>🇬🇷 Greek</b> ${md(b[1].slice(6))}` : `<b>💡</b> ${md(b[1])}`}</div>`;
+  if (k === "bad") return `<div class="lbad"><b>Common mistake</b> ${md(b[1])}</div>`;
+  if (k === "ex") return `<div class="ex"><span class="hz">${esc(b[1])}</span> ${sayBtn(b[1].replace(/[★|]/g, ""), "s2")}<small>${esc(b[2])}</small><small>${esc(b[3])}</small></div>`;
+  if (k === "st") { const id = lpg + "." + bi, open = showEn || lOpen.has(id);
+    return `<span class="dl">${b[1] ? `<span class="sp">${esc(b[1])}</span>` : ""}${b[2].map((t, ti) => t.length < 2 ? esc(t[0])
+      : `<span class="tk${t[3] === 1 && !met(byW[t[0]] || {}) ? " n" : t[3] === 2 ? " x" : ""}${lSel === id + "." + ti ? " on" : ""}" data-lk="${id}.${ti}">${showPy ? `<ruby>${esc(t[0])}<rt>${esc(t[1])}</rt></ruby>` : esc(t[0])}</span>`).join("")}<button class="tr" data-ltr="${id}">${open ? "▴" : "译"}</button>${open ? `<span class="en-l">${esc(b[3])}</span>` : ""}</span>`; }
+  return "";
+}
+function wordCards(c) {
+  const ws = c.words.map(w => byW[w]).filter(Boolean), fresh = ws.filter(w => !met(w)), known = ws.filter(w => met(w));
+  const card = w => `<div class="lw">${sayBtn(w.w)}<span class="hz big" style="font-size:${[0, 52, 48, 38, 30][Math.min(w.w.length, 4)]}px">${esc(w.w)}</span><div><div class="py">${esc(w.p)}</div><div class="mean">${esc(w.m)}</div>${builtLine(w)}${w.n ? `<div class="note">${hzWrap(esc(w.n))}</div>` : ""}</div></div>`;
+  return (fresh.length ? fresh.map(card).join("") : `<p class="hint">You already know every word in this chapter.</p>`)
+    + (known.length ? `<h3 class="sub">Already met (${known.length})</h3>` + (lShowAll ? known.map(card).join("")
+      : `<button class="tg" id="lall" style="width:100%;text-align:left;padding:10px 14px"><span class="hz" style="font-size:20px">${known.map(w => esc(w.w)).join(" ")}</span><br><small>Tap to show them all</small></button>`) : "");
+}
+function lesson() {
+  const c = lc, N = c.pages.length, isCheck = lpg >= N, pg = c.pages[lpg];
+  const dots = `<div class="ldots">${[...c.pages, { h: "Check" }].map((p, i) => `<button class="${i === lpg ? "on" : i < lpg || lp[c.id]?.done ? "past" : ""}" data-pg="${i}" aria-label="${esc(p.h)}"></button>`).join("")}</div>`;
+  let body;
+  if (!isCheck) {
+    body = `<h3 class="lh">${pg.k === "culture" ? "🏮 " : pg.k === "story" ? "📖 " : ""}${md(pg.h)}</h3>`
+      + (pg.k === "story" ? `<div class="text${showPy ? " wpy" : ""}"><p>${pg.b.map(lBlock).join("")}</p></div>` : `<div class="lpage${pg.k === "culture" ? " cult" : ""}">${pg.b.map(lBlock).join("")}</div>`)
+      + (pg.k === "words" ? wordCards(c) : "");
+  } else {
+    if (!lQs) lQs = checkQs(c);
+    const all = Object.keys(lAns).length === lQs.length, right = lQs.filter((q, i) => q.o[lAns[i]]?.ok).length, pass = right >= Math.ceil(lQs.length * .8);
+    body = `<h3 class="lh">✅ Check</h3><p class="hint">${lQs.length} questions. Get ${Math.ceil(lQs.length * .8)} right and the chapter is done.</p>`
+      + lQs.map((q, qi) => { const a = lAns[qi];
+        return `<div class="card rq" style="text-align:left"><div class="hz" style="font-size:${q.w ? 40 : 22}px">${esc(q.q)}</div><div class="hint">${esc(q.en)}</div>
+          <div class="opts" style="margin-top:10px">${q.o.map((o, oi) => `<button class="opt${q.w ? "" : " hzo"}${a !== undefined && o.ok ? " ok" : a === oi && !o.ok ? " bad" : ""}" style="${q.w ? "" : "font-size:20px;text-align:left"}" data-lq="${qi}" data-lo="${oi}" ${a !== undefined ? "disabled" : ""}>${esc(o.zh)}</button>`).join("")}</div></div>`; }).join("")
+      + (all ? `<div class="card" style="margin-top:14px"><div class="score">${right}/${lQs.length}</div><p>${pass ? "Chapter done ✓ — its words are now in your Cards and Drills." : "Almost — read the pages again and retry."}</p>
+          ${pass ? `<button class="btn go" id="lnext">${CH[CH.indexOf(CH.find(x => x.id === c.id)) + 1] ? "Next chapter ›" : "Back to chapters"}</button>` : `<button class="btn go" id="lretry">Read it again</button>`}</div>` : "");
+  }
+  V.innerHTML = `<div class="tbar"><button class="back" id="lbk">‹ Chapters</button>
+      ${!isCheck && pg.k === "story" ? `<button class="tg" id="tpy" aria-pressed="${showPy}">Pinyin</button><button class="tg" id="ten" aria-pressed="${showEn}">English</button>` : ""}</div>
+    <p class="hint" style="margin:0">${esc(c.lvl)} · Chapter ${c.n} of ${CH.filter(x => x.lvl === c.lvl).length}</p>
+    <h2 class="hz" style="font-size:28px;margin-bottom:4px">${esc(c.t)}</h2><p class="hint" style="margin-top:0">${esc(c.en)}</p>${dots}${body}
+    ${!isCheck ? `<div class="row">${lpg > 0 ? `<button class="btn" id="lprev">‹ Back</button>` : "<span></span>"}<button class="btn go" id="lfwd">${lpg === N - 1 ? "Check ›" : "Next ›"}</button></div>` : ""}
+    <div style="height:150px"></div>${lSel ? lPop() : ""}`;
+  const go = p => { lpg = p; lSel = null; const st = lp[c.id] = lp[c.id] || {}; st.t = Date.now();
+    if (!st.done) st.p = p;
+    if (p >= N && !st.read) { st.read = Date.now(); relock(); log({ k: "lread", c: c.id, w: c.words.filter(w => byW[w] && !met(byW[w])) }); }
+    saveLp(); lesson(); $("main").scrollTop = 0; };
+  $("#lbk").onclick = () => { lc = null; lSel = null; Learn(); $("main").scrollTop = 0; };
+  V.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => go(+b.dataset.pg));
+  const f = $("#lfwd"); if (f) f.onclick = () => go(lpg + 1);
+  const pv = $("#lprev"); if (pv) pv.onclick = () => go(lpg - 1);
+  const la = $("#lall"); if (la) la.onclick = () => { lShowAll = true; keep(lesson); };
+  const tp = $("#tpy"); if (tp) tp.onclick = () => { showPy = !showPy; store.set("rpy", showPy); keep(lesson); };
+  const te = $("#ten"); if (te) te.onclick = () => { showEn = !showEn; store.set("ren", showEn); keep(lesson); };
+  V.querySelectorAll("[data-ltr]").forEach(b => b.onclick = e => { e.stopPropagation(); const id = b.dataset.ltr; lOpen.has(id) ? lOpen.delete(id) : lOpen.add(id); keep(lesson); });
+  V.querySelectorAll("[data-lk]").forEach(b => b.onclick = () => { const id = b.dataset.lk; lSel = lSel === id ? null : id; if (lSel) sayAuto(lTok(id)[0]); keep(lesson); });
+  const pc = $("#pcl"); if (pc) pc.onclick = () => { lSel = null; keep(lesson); };
+  V.querySelectorAll("[data-lq]").forEach(b => b.onclick = () => { const qi = +b.dataset.lq, oi = +b.dataset.lo, q = lQs[qi]; if (lAns[qi] !== undefined) return;
+    lAns[qi] = oi; const ok = +!!q.o[oi].ok;
+    log(q.w ? { k: "meaning", w: q.w, ok, a: q.o[oi].zh, src: "learn" } : { k: "learnq", zh: q.o.find(x => x.ok).zh, ok, a: q.o[oi].zh, sc: c.id });
+    if (q.w) grade(q.w, !!ok);
+    if (Object.keys(lAns).length === lQs.length) { const right = lQs.filter((x, i) => x.o[lAns[i]]?.ok).length, st = lp[c.id] = lp[c.id] || {};
+      log({ k: "lesson", c: c.id, s: right, of: lQs.length });
+      if (right >= Math.ceil(lQs.length * .8)) { st.done = Date.now(); st.p = 0; }
+      st.s = right; st.of = lQs.length; saveLp(); sync(); }
+    keep(lesson); });
+  const ln = $("#lnext"); if (ln) ln.onclick = () => { const i = CH.findIndex(x => x.id === c.id); CH[i + 1] ? openCh(CH[i + 1]) : (lc = null, Learn()); };
+  const lr = $("#lretry"); if (lr) lr.onclick = () => { lAns = {}; lQs = null; go(0); };
+}
+const lTok = id => { const [p, bi, ti] = id.split(".").map(Number); return lc.pages[p].b[bi][2][ti]; };
+function lPop() {
+  const [p, bi] = lSel.split(".").map(Number), k = lTok(lSel), w = byW[k[0]], line = lc.pages[p].b[bi][2].map(x => x[0]).join("");
+  return `<div class="pop" role="dialog" aria-label="Word"><span class="big">${esc(k[0])}</span><span class="py">${esc(k[1])}</span>${sayBtn(k[0])}
+    <span class="mean" style="font-size:16px">${esc(k[2])}</span><span></span>${w && w.n ? `<span class="hint" style="grid-column:2/4;font-size:13px">${hzWrap(esc(w.n))}</span>` : ""}
+    <div class="acts"><button data-say="${esc(line)}">🔊 Whole sentence</button><button id="pcl">Close</button></div></div>`;
+}
 
 // ================= CARDS =================
 const DECKS = {
@@ -342,8 +464,8 @@ const DECKS = {
   weak:  { n: "Weakest",      f: () => W.filter(w => met(w) && level(w) <= 2) },
   seen:  { n: "Talked about", f: () => seen.filter(w => !mastered(w)) },
   bad:   { n: "Got wrong",    f: () => bad.filter(w => !mastered(w)) },
-  new:   { n: "New words",    f: () => W.filter(w => !w.s && !knownR(w.w) && !mastered(w)) },
-  all:   { n: "All HSK 1",    f: () => W.filter(w => !w.e && !mastered(w)) },
+  new:   { n: "New words",    f: () => W.filter(w => unlockedW.has(w.w) && !srs[w.w] && !w.s && !knownR(w.w)) },
+  all:   { n: "All learned",  f: () => W.filter(w => met(w) && !mastered(w)) },
   snd:   { n: "Forgot sound",     f: () => W.filter(w => gap(w, "s")), gap: 1 },
   mng:   { n: "Forgot meaning",   f: () => W.filter(w => gap(w, "m")), gap: 1 },
   chr:   { n: "Forgot character", f: () => W.filter(w => gap(w, "c")), gap: 1 },
